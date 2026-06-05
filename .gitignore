@@ -9,3 +9,6 @@ reference/
 
 # npm pack / bundle build artifacts
 *.tgz
+
+# Local-only deploy skill (contains VM infra details — keep out of public repo).
+.claude/skills/deploy-to-vm/
