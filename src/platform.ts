@@ -9,7 +9,7 @@ import type {
 } from 'homebridge';
 
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
-import { autodetectPort, DEFAULT_BAUD_RATE, SerialPortLink } from './luba/link.js';
+import { autodetectPort, DEFAULT_BAUD_RATE, openWithRetry, SerialPortLink } from './luba/link.js';
 import { LubaTransport } from './luba/transport.js';
 import { LubaInterface } from './luba/device.js';
 import { DaliGateway } from './gateway/daliGateway.js';
@@ -95,7 +95,13 @@ export class LubaPlatform implements DynamicPlatformPlugin {
     link.onError((err) => this.log.error('Serial link error:', err.message));
 
     try {
-      await link.open();
+      await openWithRetry(link, {
+        onRetry: (msg, attempt, attempts) =>
+          this.log.warn(
+            `Serial port "${path}" is busy (attempt ${attempt}/${attempts}): ${msg}. ` +
+              'Retrying — this is normal briefly after a restart.',
+          ),
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       if (/permission denied|EACCES/i.test(message)) {

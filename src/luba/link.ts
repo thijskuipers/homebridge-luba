@@ -21,6 +21,54 @@ export interface SerialLink {
 /** Default transfer rate for the DALI-2 USB (LUBA Protocol §1.1.1). */
 export const DEFAULT_BAUD_RATE = 38400;
 
+/**
+ * Whether a failed `open()` is worth retrying. Transient cases include the port
+ * still being locked by a previous process (e.g. during a Homebridge restart or
+ * when switching to a child bridge) or the USB device still settling. Permission
+ * and missing-device errors are NOT transient — retrying won't help.
+ */
+export function isTransientOpenError(message: string): boolean {
+  return /temporarily unavailable|cannot lock|EAGAIN|resource busy|EBUSY|port is busy|in use/i.test(
+    message,
+  );
+}
+
+export interface OpenRetryOptions {
+  attempts?: number;
+  delayMs?: number;
+  isTransient?: (message: string) => boolean;
+  onRetry?: (message: string, attempt: number, attempts: number) => void;
+  /** Injectable delay, for tests. */
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Open a `SerialLink`, retrying transient failures (e.g. a port still locked by
+ * a restarting instance). Non-transient errors (permission denied, no such
+ * device) are thrown immediately so callers can surface them. Throws the last
+ * error if all attempts are exhausted.
+ */
+export async function openWithRetry(link: SerialLink, opts: OpenRetryOptions = {}): Promise<void> {
+  const attempts = opts.attempts ?? 5;
+  const delayMs = opts.delayMs ?? 1500;
+  const isTransient = opts.isTransient ?? isTransientOpenError;
+  const sleep = opts.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms)));
+
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await link.open();
+      return;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (attempt >= attempts || !isTransient(message)) {
+        throw err;
+      }
+      opts.onRetry?.(message, attempt, attempts);
+      await sleep(delayMs);
+    }
+  }
+}
+
 export interface SerialPortLinkOptions {
   path: string;
   baudRate?: number;

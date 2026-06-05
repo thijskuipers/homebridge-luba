@@ -9,10 +9,20 @@ import { encode, FrameDecoder, LubaFrame } from '../src/luba/frame.js';
 export class FakeLink implements SerialLink {
   readonly writes: Buffer[] = [];
   responder?: (frame: LubaFrame) => void;
+  /** Number of initial open() calls that should fail before succeeding. */
+  openFailures = 0;
+  /** Error message used for simulated open failures. */
+  openFailMessage = 'Resource temporarily unavailable Cannot lock port';
+  openAttempts = 0;
   private readonly dataListeners: ((chunk: Buffer) => void)[] = [];
   private readonly errorListeners: ((error: Error) => void)[] = [];
 
-  async open(): Promise<void> {}
+  async open(): Promise<void> {
+    this.openAttempts++;
+    if (this.openAttempts <= this.openFailures) {
+      throw new Error(this.openFailMessage);
+    }
+  }
   async close(): Promise<void> {}
 
   async write(data: Buffer): Promise<void> {
