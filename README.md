@@ -26,17 +26,32 @@ npm install -g homebridge-luba
 
 ### Serial port access (Linux)
 
-On Linux the DALI-2 USB appears as `/dev/ttyACM0`, owned by `root:dialout`. The
-user running Homebridge must be able to open it, so add that user to the
-`dialout` group once and restart Homebridge:
+On Linux the DALI-2 USB appears as `/dev/ttyACM0`, owned by `root:dialout`
+(mode `660`). The user running Homebridge must be able to open it. Use **either**
+of these one-time setups (substitute your Homebridge service user for
+`homebridge`), then restart Homebridge.
+
+**Option 1 — add the Homebridge user to the `dialout` group** (simplest):
 
 ```sh
-sudo usermod -aG dialout homebridge   # use your Homebridge service user
+sudo usermod -aG dialout homebridge
 sudo systemctl restart homebridge
 ```
 
-This is a standard requirement for any serial-based plugin. Without it the plugin
-auto-detects the port but logs a "permission denied" error and controls nothing.
+**Option 2 — a udev rule scoped to the DALI-2 USB** (no group change; grants
+access only to this device by its USB id):
+
+```sh
+# /etc/udev/rules.d/99-lunatone-dali.rules
+echo 'SUBSYSTEM=="tty", ATTRS{idVendor}=="17b5", ATTRS{idProduct}=="0201", GROUP="homebridge", MODE="0660"' \
+  | sudo tee /etc/udev/rules.d/99-lunatone-dali.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
+sudo systemctl restart homebridge
+```
+
+This is a standard requirement for any serial-based plugin. Without one of these,
+the plugin auto-detects the port but logs a "permission denied" error and
+controls nothing.
 
 ## Configuration
 
