@@ -11,6 +11,7 @@ import type {
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { autodetectPort, DEFAULT_BAUD_RATE, SerialPortLink } from './luba/link.js';
 import { LubaTransport } from './luba/transport.js';
+import { LubaInterface } from './luba/device.js';
 import { DaliGateway } from './gateway/daliGateway.js';
 import { LubaLightAccessory } from './platformAccessory.js';
 import { MAX_SHORT_ADDRESS, MIN_SHORT_ADDRESS } from './dali/commands.js';
@@ -24,8 +25,12 @@ interface LightConfig {
 interface LubaPlatformConfig extends PlatformConfig {
   port?: string;
   baudRate?: number;
+  internalBusPower?: boolean;
   lights?: LightConfig[];
 }
+
+/** Time for the DALI bus to power up control gear after enabling power (ms). */
+const BUS_POWERUP_DELAY_MS = 2500;
 
 interface LightContext {
   address: number;
@@ -98,7 +103,36 @@ export class LubaPlatform implements DynamicPlatformPlugin {
     this.log.info(`Opened DALI-2 USB on ${path}`);
 
     const transport = new LubaTransport(link, (msg) => this.log.debug('LUBA decode:', msg));
+    const iface = new LubaInterface(transport);
     const gateway = new DaliGateway(transport);
+
+    // Optionally power the bus from the DALI-2 USB's integrated supply. Only do
+    // this when explicitly enabled — never run two bus power supplies at once.
+    if (this.config.internalBusPower) {
+      try {
+        const on = await iface.setBusPower(true);
+        this.log.info(`Integrated DALI bus power: ${on ? 'enabled' : 'not supported by device'}`);
+        if (on) {
+          await new Promise((resolve) => setTimeout(resolve, BUS_POWERUP_DELAY_MS));
+        }
+      } catch (err) {
+        this.log.error('Failed to enable integrated bus power:', err instanceof Error ? err.message : err);
+      }
+    }
+
+    // Surface a clear, actionable message when the bus has no voltage, instead
+    // of silently discovering zero devices.
+    try {
+      if (await iface.hasBusVoltageError()) {
+        this.log.error(
+          'DALI bus voltage error: the bus is not powered. Enable "internalBusPower" in the ' +
+            'plugin config (if no external DALI power supply is present) or connect external bus power.',
+        );
+        return;
+      }
+    } catch (err) {
+      this.log.debug('Could not read DALI line status:', err instanceof Error ? err.message : err);
+    }
 
     let addresses: number[];
     try {

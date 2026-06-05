@@ -36,6 +36,7 @@ Configure via the Homebridge UI, or add a platform block to `config.json`:
       "name": "Luba",
       "port": "/dev/ttyACM0",
       "baudRate": 38400,
+      "internalBusPower": false,
       "lights": [
         { "address": 0, "name": "Kitchen Ceiling" },
         { "address": 5, "exclude": true }
@@ -45,11 +46,23 @@ Configure via the Homebridge UI, or add a platform block to `config.json`:
 }
 ```
 
-| Option     | Description |
-|------------|-------------|
-| `port`     | Serial port path (e.g. `/dev/ttyACM0`, `COM3`). Leave blank to auto-detect. |
-| `baudRate` | Defaults to `38400` (the DALI-2 USB rate). |
-| `lights`   | Optional per-address overrides: `name` and/or `exclude`. |
+| Option             | Description |
+|--------------------|-------------|
+| `port`             | Serial port path (e.g. `/dev/ttyACM0`, `COM3`). Leave blank to auto-detect. |
+| `baudRate`         | Defaults to `38400` (the DALI-2 USB rate). |
+| `internalBusPower` | Enable the DALI-2 USB's built-in 30 mA bus power supply at startup. See below. |
+| `lights`           | Optional per-address overrides: `name` and/or `exclude`. |
+
+### DALI bus power
+
+DALI control gear needs bus voltage to respond. The DALI-2 USB has a built-in,
+switchable 30 mA supply that is **off by default**, so with no power the plugin
+discovers zero devices and logs a bus-voltage error.
+
+- If **no separate DALI power supply** is on the line, set `internalBusPower: true`
+  to let the adapter power the bus.
+- If you already have an **external DALI power supply**, leave it `false`.
+  **Never** run two bus power supplies at once.
 
 ### Child bridge
 
@@ -85,6 +98,8 @@ To probe a real device without Homebridge:
 
 ```sh
 npx tsx scripts/probe.ts /dev/ttyACM0
+# add --enable-bus-power if the bus has no external power supply:
+npx tsx scripts/probe.ts /dev/ttyACM0 --enable-bus-power
 ```
 
 ## License

@@ -1,0 +1,73 @@
+/**
+ * Interface-level (non-DALI) control of the LUBA device itself: reading/writing
+ * settings and reading DALI line status. Kept separate from DaliGateway, which
+ * owns DALI light operations.
+ *
+ * Settings (LUBA Protocol §2.4.1) are three bytes: [Mode, EventFilter,
+ * HardwareSettings]. HardwareSettings bit 7 toggles the integrated, switchable
+ * bus power supply (only on devices whose descriptor advertises it).
+ *
+ * Line status (§2.4.2) bit 7 of the status byte indicates a bus voltage error.
+ */
+import { LubaCommand } from './commands.js';
+import { LubaTransport } from './transport.js';
+
+const BUS_POWER_BIT = 0x80;
+const BUS_VOLTAGE_ERROR_BIT = 0x80;
+
+export interface LubaSettings {
+  mode: number;
+  eventFilter: number;
+  hardware: number;
+}
+
+export class LubaInterface {
+  constructor(private readonly transport: LubaTransport) {}
+
+  /** Read the interface settings (Mode / EventFilter / HardwareSettings). */
+  async readSettings(): Promise<LubaSettings> {
+    const frame = await this.transport.request(
+      LubaCommand.ReadWriteSettings,
+      [],
+      (f) => f.command === LubaCommand.AnswerReadWriteSettings,
+    );
+    return { mode: frame.data[0], eventFilter: frame.data[1], hardware: frame.data[2] };
+  }
+
+  /** Write all three settings bytes, returning the device's echoed result. */
+  async writeSettings(settings: LubaSettings): Promise<LubaSettings> {
+    const frame = await this.transport.request(
+      LubaCommand.ReadWriteSettings,
+      [settings.mode, settings.eventFilter, settings.hardware],
+      (f) => f.command === LubaCommand.AnswerReadWriteSettings,
+    );
+    return { mode: frame.data[0], eventFilter: frame.data[1], hardware: frame.data[2] };
+  }
+
+  /**
+   * Enable or disable the integrated bus power supply, preserving the other
+   * settings. Returns true if the device reports bus power on afterwards.
+   */
+  async setBusPower(on: boolean): Promise<boolean> {
+    const current = await this.readSettings();
+    const hardware = on
+      ? current.hardware | BUS_POWER_BIT
+      : current.hardware & ~BUS_POWER_BIT;
+    const result = await this.writeSettings({ ...current, hardware });
+    return (result.hardware & BUS_POWER_BIT) !== 0;
+  }
+
+  /** True if the DALI line currently reports a bus voltage error (no power). */
+  async hasBusVoltageError(line = 0): Promise<boolean> {
+    const frame = await this.transport.request(
+      LubaCommand.ReadStatus,
+      [line],
+      (f) => f.command === LubaCommand.AnswerReadStatus,
+    );
+    // status byte is the 6th data byte (index 5) when present
+    if (frame.data.length < 6) {
+      return false;
+    }
+    return (frame.data[5] & BUS_VOLTAGE_ERROR_BIT) !== 0;
+  }
+}

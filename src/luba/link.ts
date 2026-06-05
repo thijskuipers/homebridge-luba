@@ -117,8 +117,14 @@ export class SerialPortLink implements SerialLink {
 export async function autodetectPort(): Promise<string | undefined> {
   const ports = await SerialPort.list();
   const match = ports.find((p) => {
+    if ((p.vendorId ?? '').toLowerCase() === LUNATONE_VENDOR_ID) {
+      return true;
+    }
     const haystack = `${p.manufacturer ?? ''} ${p.pnpId ?? ''}`.toLowerCase();
     return haystack.includes('lunatone') || haystack.includes('dali');
   });
   return match?.path;
 }
+
+/** USB vendor ID reported by the Lunatone DALI-2 USB (observed on hardware). */
+const LUNATONE_VENDOR_ID = '17b5';
