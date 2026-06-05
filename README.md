@@ -24,6 +24,20 @@ Install through the Homebridge UI (search for "Luba"), or:
 npm install -g homebridge-luba
 ```
 
+### Serial port access (Linux)
+
+On Linux the DALI-2 USB appears as `/dev/ttyACM0`, owned by `root:dialout`. The
+user running Homebridge must be able to open it, so add that user to the
+`dialout` group once and restart Homebridge:
+
+```sh
+sudo usermod -aG dialout homebridge   # use your Homebridge service user
+sudo systemctl restart homebridge
+```
+
+This is a standard requirement for any serial-based plugin. Without it the plugin
+auto-detects the port but logs a "permission denied" error and controls nothing.
+
 ## Configuration
 
 Configure via the Homebridge UI, or add a platform block to `config.json`:

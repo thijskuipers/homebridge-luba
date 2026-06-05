@@ -97,7 +97,16 @@ export class LubaPlatform implements DynamicPlatformPlugin {
     try {
       await link.open();
     } catch (err) {
-      this.log.error(`Could not open serial port "${path}":`, err instanceof Error ? err.message : err);
+      const message = err instanceof Error ? err.message : String(err);
+      if (/permission denied|EACCES/i.test(message)) {
+        this.log.error(
+          `Could not open serial port "${path}": permission denied. The user running Homebridge ` +
+            'needs access to the serial device. Add it to the "dialout" group, e.g. ' +
+            '"sudo usermod -aG dialout homebridge", then restart Homebridge.',
+        );
+      } else {
+        this.log.error(`Could not open serial port "${path}":`, message);
+      }
       return;
     }
     this.log.info(`Opened DALI-2 USB on ${path}`);
