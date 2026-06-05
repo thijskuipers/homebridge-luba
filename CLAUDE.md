@@ -78,3 +78,9 @@ gate it. The goal is standards-compliance, not shipping early.
 
 `reference/` (Lunatone PDFs + the Python LUBADevKit, the protocol blueprint) is kept
 locally but git-ignored — do not rely on it being in the published repo.
+
+For **future feature ideas** beyond v1, mine the npm package `@lunatone/node-red-dali`
+(Node-RED nodes for Lunatone DALI) for what capabilities exist and how they're
+modelled. Caveat: it uses the Lunatone **IoT gateway web API (HTTP/WebSocket)**, not
+USB serial LUBA — port the *features*, not the transport. Our equivalents are built
+on LUBA DALI frames/macros.
