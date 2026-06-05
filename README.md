@@ -1,0 +1,92 @@
+# homebridge-luba
+
+A [Homebridge](https://homebridge.io) plugin that controls DALI lights through a
+**Lunatone DALI-2 USB** device using Lunatone's **LUBA** serial protocol, exposing
+each light to Apple HomeKit.
+
+## Features (v1)
+
+- On / Off and Brightness for individual DALI control gear.
+- Automatic discovery of commissioned short addresses (0–63).
+- Per-address name overrides and exclusions.
+- Serial port auto-detection with manual override.
+
+> **Prerequisite:** your DALI devices must already be **commissioned** (short
+> addresses assigned) using the Lunatone DALI Cockpit. This plugin does not
+> perform addressing/commissioning. Groups, colour/tunable white (DT8), and live
+> bus monitoring are not part of v1.
+
+## Installation
+
+Install through the Homebridge UI (search for "Luba"), or:
+
+```sh
+npm install -g homebridge-luba
+```
+
+## Configuration
+
+Configure via the Homebridge UI, or add a platform block to `config.json`:
+
+```json
+{
+  "platforms": [
+    {
+      "platform": "Luba",
+      "name": "Luba",
+      "port": "/dev/ttyACM0",
+      "baudRate": 38400,
+      "lights": [
+        { "address": 0, "name": "Kitchen Ceiling" },
+        { "address": 5, "exclude": true }
+      ]
+    }
+  ]
+}
+```
+
+| Option     | Description |
+|------------|-------------|
+| `port`     | Serial port path (e.g. `/dev/ttyACM0`, `COM3`). Leave blank to auto-detect. |
+| `baudRate` | Defaults to `38400` (the DALI-2 USB rate). |
+| `lights`   | Optional per-address overrides: `name` and/or `exclude`. |
+
+### Child bridge
+
+Running this plugin in a [child bridge](https://github.com/homebridge/homebridge/wiki/Child-Bridges)
+is recommended, so its exclusive access to the serial port is isolated from the
+rest of Homebridge.
+
+## How it works
+
+The plugin is layered so the two protocols stay independent and the logic is
+testable without hardware:
+
+```
+platform / accessory  →  DaliGateway  →  { dali/codec, luba/transport }  →  { luba/frame, luba/link }
+```
+
+- `luba/link` — raw serial bytes (`SerialLink` interface; node-serialport impl).
+- `luba/frame` — pure LUBA frame (de)serialization (`'Y'` guard + XOR checksum).
+- `luba/transport` — sends frames, parses the RX stream, correlates query responses.
+- `dali/codec` — pure DALI 16-bit frame encoding (DAPC / command).
+- `gateway` — joins DALI ops to LUBA transport; owns discovery; emits `Light` handles.
+
+## Development
+
+```sh
+npm install
+npm run build
+npm test      # unit tests, no hardware required
+npm run lint
+```
+
+To probe a real device without Homebridge:
+
+```sh
+npx tsx scripts/probe.ts /dev/ttyACM0
+```
+
+## License
+
+[Apache-2.0](LICENSE)

@@ -1,0 +1,55 @@
+{
+  "displayName": "Homebridge Luba",
+  "name": "homebridge-luba",
+  "version": "0.1.0",
+  "description": "Control DALI lights via a Lunatone DALI-2 USB device (LUBA protocol) from HomeKit.",
+  "license": "Apache-2.0",
+  "type": "commonjs",
+  "main": "dist/index.js",
+  "engines": {
+    "node": "^22 || ^24",
+    "homebridge": "^1.8.0 || ^2.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thijskuipers/homebridge-luba.git"
+  },
+  "bugs": {
+    "url": "https://github.com/thijskuipers/homebridge-luba/issues"
+  },
+  "keywords": [
+    "homebridge-plugin",
+    "dali",
+    "dali-2",
+    "lunatone",
+    "luba",
+    "lighting"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "clean": "rimraf dist",
+    "prepublishOnly": "npm run lint && npm run build",
+    "lint": "eslint src --ext .ts",
+    "test": "tsx --test test/**/*.test.ts",
+    "watch": "tsc --watch"
+  },
+  "dependencies": {
+    "serialport": "^12.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@typescript-eslint/eslint-plugin": "^7.0.0",
+    "@typescript-eslint/parser": "^7.0.0",
+    "eslint": "^8.57.0",
+    "homebridge": "^1.8.0",
+    "rimraf": "^5.0.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.4.0"
+  },
+  "files": [
+    "dist",
+    "config.schema.json",
+    "README.md",
+    "LICENSE"
+  ]
+}

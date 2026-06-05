@@ -1,0 +1,55 @@
+{
+  "pluginAlias": "Luba",
+  "pluginType": "platform",
+  "singular": true,
+  "headerDisplay": "Control DALI lights via a Lunatone DALI-2 USB device (LUBA protocol). Devices must already be commissioned (short addresses assigned) with the DALI Cockpit.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "Luba",
+        "required": true
+      },
+      "port": {
+        "title": "Serial Port",
+        "type": "string",
+        "placeholder": "auto-detect",
+        "description": "Path to the DALI-2 USB serial port, e.g. /dev/ttyACM0 or COM3. Leave blank to auto-detect."
+      },
+      "baudRate": {
+        "title": "Baud Rate",
+        "type": "integer",
+        "default": 38400,
+        "description": "Defaults to 38400 (the DALI-2 USB rate). Only change for other LUBA interfaces."
+      },
+      "lights": {
+        "title": "Light Overrides",
+        "type": "array",
+        "description": "Optional per-address overrides. Discovered addresses not listed here use default names.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "address": {
+              "title": "DALI Short Address",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 63,
+              "required": true
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "exclude": {
+              "title": "Exclude from HomeKit",
+              "type": "boolean",
+              "default": false
+            }
+          }
+        }
+      }
+    }
+  }
+}
