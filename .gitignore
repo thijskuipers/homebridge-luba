@@ -6,3 +6,6 @@ dist/
 # Local-only reference material (Lunatone PDFs + Python LUBADevKit).
 # Kept on disk for development, never published to the public repo.
 reference/
+
+# npm pack / bundle build artifacts
+*.tgz
