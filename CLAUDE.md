@@ -59,6 +59,13 @@ without hardware. Add tests alongside any protocol/gateway change.
 - Homebridge-Verified standards are a hard requirement: fail soft (never throw out
   of startup / event handlers), config schema stays in sync, no postinstall/analytics.
 - `.js` import extensions (Node16 module resolution), even from `.ts` files.
+- **Avoid magic numbers.** Give protocol constants, opcodes, bit masks/shifts,
+  thresholds and byte indices descriptive named `const`s or enums rather than
+  inlining bare literals, so the intent is clear at the use site (see the LUBA
+  status-byte constants in `gateway/daliGateway.ts` and `dali/commands.ts`).
+  Trivially obvious values (e.g. `0`/`1`, a loop index) don't need naming.
+- **Bump the version on every change:** increment the patch/revision in
+  `package.json` as part of the change, so deploys are traceable in the logs.
 
 ## Hardware gotchas (learned the hard way)
 
