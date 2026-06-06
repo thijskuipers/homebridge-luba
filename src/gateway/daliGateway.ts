@@ -36,17 +36,34 @@ export interface DaliAnswer {
 }
 
 /**
+ * Layout of a LUBA EVENT MESSAGE that answers a sent DALI frame. With the
+ * device's default event filter (Tick + Line present) the status byte sits at
+ * data index 3 and an 8-bit answer value (when present) at index 5 (matches the
+ * LUBADevKit demos). The status byte packs an event TYPE in bits 7-6 and an
+ * event INFO code in bits 5-0.
+ */
+const STATUS_BYTE_INDEX = 3;
+const ANSWER_VALUE_INDEX = 5;
+const EVENT_TYPE_SHIFT = 6; // bits 7-6
+const EVENT_TYPE_MASK = 0x03;
+const EVENT_INFO_MASK = 0x3f; // bits 5-0
+const EVENT_TYPE_ANSWER = 1; // "response to a sent forward frame"
+
+/** Event INFO codes (bits 5-0) carried by an answer event. */
+const ANSWER_NONE = 0; // no device answered / collision
+const ANSWER_WITH_VALUE = 8; // an 8-bit data value follows
+const ANSWER_YES = 0x3f; // backward frame received ("yes")
+
+/**
  * True when a frame is the LUBA EVENT MESSAGE that carries the answer to a sent
- * DALI frame (event type 1). Assumes the device's default event filter (Tick +
- * Line present), so the status byte is at data index 3 and event data begins at
- * index 4 (matches the LUBADevKit demos). Shared by the request matcher and the
- * parser so both agree on what counts as an answer.
+ * DALI frame (event type 1). Shared by the request matcher and the parser so
+ * both agree on what counts as an answer.
  */
 export function isDaliAnswer(frame: LubaFrame): boolean {
   return (
     frame.command === LubaCommand.EventMessage &&
-    frame.data.length >= 4 &&
-    ((frame.data[3] >> 6) & 0x03) === 1
+    frame.data.length > STATUS_BYTE_INDEX &&
+    ((frame.data[STATUS_BYTE_INDEX] >> EVENT_TYPE_SHIFT) & EVENT_TYPE_MASK) === EVENT_TYPE_ANSWER
   );
 }
 
@@ -55,13 +72,13 @@ export function parseDaliAnswer(frame: LubaFrame): DaliAnswer {
   if (!isDaliAnswer(frame)) {
     return { kind: 'other' };
   }
-  const eventInfo = frame.data[3] & 0x3f;
+  const eventInfo = frame.data[STATUS_BYTE_INDEX] & EVENT_INFO_MASK;
   switch (eventInfo) {
-    case 0:
+    case ANSWER_NONE:
       return { kind: 'no' };
-    case 8:
-      return { kind: 'value', value: frame.data[5] };
-    case 63:
+    case ANSWER_WITH_VALUE:
+      return { kind: 'value', value: frame.data[ANSWER_VALUE_INDEX] };
+    case ANSWER_YES:
       return { kind: 'yes' };
     default:
       return { kind: 'other' };
