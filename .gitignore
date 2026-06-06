@@ -12,3 +12,6 @@ reference/
 
 # Local-only deploy skill (contains VM infra details — keep out of public repo).
 .claude/skills/deploy-to-vm/
+
+# Transient Claude Code state (locks, etc.) — not part of the project.
+.claude/scheduled_tasks.lock
