@@ -30,10 +30,10 @@
         "default": false,
         "description": "Enable the DALI-2 USB's built-in 30mA bus power supply at startup. Enable ONLY if there is no separate DALI bus power supply on the line — two active supplies will conflict."
       },
-      "lights": {
-        "title": "Light Overrides",
+      "devices": {
+        "title": "Device Overrides",
         "type": "array",
-        "description": "Optional per-address overrides. Discovered addresses not listed here use default names.",
+        "description": "Optional per-address overrides. Discovered addresses not listed here use default names and auto-detected types.",
         "items": {
           "type": "object",
           "properties": {
@@ -47,6 +47,17 @@
             "name": {
               "title": "Name",
               "type": "string"
+            },
+            "type": {
+              "title": "Device Type",
+              "type": "string",
+              "default": "auto",
+              "oneOf": [
+                { "title": "Auto-detect", "enum": ["auto"] },
+                { "title": "Light (dimmable)", "enum": ["light"] },
+                { "title": "Switch / relay", "enum": ["switch"] }
+              ],
+              "description": "Leave on Auto-detect to use the DALI device type reported by the device. Override only if a device misreports its type."
             },
             "exclude": {
               "title": "Exclude from HomeKit",

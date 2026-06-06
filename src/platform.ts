@@ -13,12 +13,14 @@ import { autodetectPort, DEFAULT_BAUD_RATE, openWithRetry, SerialPortLink } from
 import { LubaTransport } from './luba/transport.js';
 import { LubaInterface } from './luba/device.js';
 import { DaliGateway } from './gateway/daliGateway.js';
-import { LubaLightAccessory } from './platformAccessory.js';
-import { MAX_SHORT_ADDRESS, MIN_SHORT_ADDRESS } from './dali/commands.js';
+import { DiscoveredDevice } from './gateway/daliDevice.js';
+import { createAccessory, TypeOverride } from './accessories/accessoryFactory.js';
+import { DaliDeviceType, MAX_SHORT_ADDRESS, MIN_SHORT_ADDRESS } from './dali/commands.js';
 
-interface LightConfig {
+interface DeviceConfig {
   address: number;
   name?: string;
+  type?: TypeOverride;
   exclude?: boolean;
 }
 
@@ -26,14 +28,15 @@ interface LubaPlatformConfig extends PlatformConfig {
   port?: string;
   baudRate?: number;
   internalBusPower?: boolean;
-  lights?: LightConfig[];
+  devices?: DeviceConfig[];
 }
 
 /** Time for the DALI bus to power up control gear after enabling power (ms). */
 const BUS_POWERUP_DELAY_MS = 2500;
 
-interface LightContext {
+interface DeviceContext {
   address: number;
+  deviceType: DaliDeviceType;
   displayName: string;
 }
 
@@ -68,9 +71,9 @@ export class LubaPlatform implements DynamicPlatformPlugin {
     this.accessories.set(accessory.UUID, accessory);
   }
 
-  private overridesByAddress(): Map<number, LightConfig> {
-    const map = new Map<number, LightConfig>();
-    for (const entry of this.config.lights ?? []) {
+  private overridesByAddress(): Map<number, DeviceConfig> {
+    const map = new Map<number, DeviceConfig>();
+    for (const entry of this.config.devices ?? []) {
       if (typeof entry.address === 'number') {
         map.set(entry.address, entry);
       }
@@ -149,23 +152,26 @@ export class LubaPlatform implements DynamicPlatformPlugin {
       this.log.debug('Could not read DALI line status:', err instanceof Error ? err.message : err);
     }
 
-    let addresses: number[];
+    let devices: DiscoveredDevice[];
     try {
-      addresses = await gateway.discover();
+      devices = await gateway.discover();
     } catch (err) {
       this.log.error('DALI discovery failed:', err instanceof Error ? err.message : err);
       return;
     }
-    this.log.info(`Discovered ${addresses.length} DALI device(s): [${addresses.join(', ')}]`);
+    this.log.info(
+      `Discovered ${devices.length} DALI device(s): ` +
+        `[${devices.map((d) => `${d.address}:DT${d.deviceType}`).join(', ')}]`,
+    );
 
-    this.syncAccessories(addresses, gateway);
+    this.syncAccessories(devices, gateway);
   }
 
-  private syncAccessories(addresses: number[], gateway: DaliGateway): void {
+  private syncAccessories(devices: DiscoveredDevice[], gateway: DaliGateway): void {
     const overrides = this.overridesByAddress();
     const activeUuids = new Set<string>();
 
-    for (const address of addresses) {
+    for (const { address, deviceType, levelRange } of devices) {
       if (address < MIN_SHORT_ADDRESS || address > MAX_SHORT_ADDRESS) {
         continue;
       }
@@ -177,8 +183,8 @@ export class LubaPlatform implements DynamicPlatformPlugin {
 
       const uuid = this.api.hap.uuid.generate(`${PLUGIN_NAME}:dali:${address}`);
       activeUuids.add(uuid);
-      const displayName = override?.name ?? `DALI Light ${address}`;
-      const context: LightContext = { address, displayName };
+      const displayName = override?.name ?? `DALI Device ${address}`;
+      const context: DeviceContext = { address, deviceType, displayName };
 
       let accessory = this.accessories.get(uuid);
       if (accessory) {
@@ -190,10 +196,11 @@ export class LubaPlatform implements DynamicPlatformPlugin {
         accessory.context = context;
         this.accessories.set(uuid, accessory);
         this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
-        this.log.info(`Added DALI Light ${address} ("${displayName}")`);
+        this.log.info(`Added DALI Device ${address} ("${displayName}")`);
       }
 
-      new LubaLightAccessory(this, accessory, gateway.getLight(address));
+      const device = { address, deviceType, levelRange, control: gateway.getControl(address) };
+      createAccessory(this, accessory, device, override?.type);
     }
 
     // Prune cached accessories that are no longer present on the bus.

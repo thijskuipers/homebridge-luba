@@ -54,16 +54,22 @@ async function main(): Promise<void> {
   }
 
   console.log('Discovering…');
-  const addresses = await gateway.discover();
-  console.log(`Found ${addresses.length} device(s): [${addresses.join(', ')}]`);
+  const devices = await gateway.discover();
+  console.log(
+    `Found ${devices.length} device(s): ` +
+      `[${devices.map((d) => `${d.address}:DT${d.deviceType}`).join(', ')}]`,
+  );
 
-  for (const address of addresses) {
+  for (const { address, deviceType, levelRange } of devices) {
     const level = await gateway.queryLevel(address);
-    console.log(`  addr ${address}: level = ${level ?? 'unknown'}`);
+    console.log(
+      `  addr ${address}: type=DT${deviceType}, ` +
+        `range=${levelRange.min}-${levelRange.max}, level=${level ?? 'unknown'}`,
+    );
   }
 
-  if (addresses.length > 0) {
-    const first = addresses[0];
+  if (devices.length > 0) {
+    const first = devices[0].address;
     console.log(`Blinking addr ${first}…`);
     await gateway.off(first);
     await delay(1000);

@@ -1,0 +1,47 @@
+/**
+ * Gateway-level device model. These types describe a discovered DALI device in
+ * pure DALI terms (device type, control primitives, raw level range) and are the
+ * only surface the Homebridge accessory layer depends on. Nothing here knows
+ * about HomeKit — the percent↔level mapping lives in the accessory layer.
+ */
+import { DaliDeviceType } from '../dali/commands.js';
+
+/** Raw DALI level range (0-254) reported by a device's MIN/MAX LEVEL queries. */
+export interface LevelRange {
+  min: number;
+  max: number;
+}
+
+/**
+ * Control surface scoped to one short address. Speaks raw DALI levels (0-254) —
+ * no HomeKit percentages. Both dimmable (DT6) and switching (DT7) gear use these
+ * same primitives; the accessory layer decides how to present them.
+ */
+export interface DaliControl {
+  /** DALI short address (0-63) this handle controls. */
+  readonly address: number;
+
+  /** Turn on (recall last active level) or off. */
+  setOn(on: boolean): Promise<void>;
+
+  /** Direct arc power: set the raw DALI level (0-254). */
+  setLevel(level: number): Promise<void>;
+
+  /**
+   * Query the current arc power level (DALI 0-254), or undefined when the device
+   * does not answer / the level is unknown.
+   */
+  getLevel(): Promise<number | undefined>;
+}
+
+/** A discovered DALI device: its facts (no live control handle). */
+export interface DiscoveredDevice {
+  address: number;
+  deviceType: DaliDeviceType;
+  levelRange: LevelRange;
+}
+
+/** A discovered device plus its control handle — what an accessory is built from. */
+export interface DaliDevice extends DiscoveredDevice {
+  readonly control: DaliControl;
+}

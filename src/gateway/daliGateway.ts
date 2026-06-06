@@ -2,20 +2,23 @@
  * DaliGateway — the adapter that joins the two protocols. Each operation
  * encodes a DALI frame (dali/codec) and ships it over the LUBA transport
  * wrapped in an ADD 16-BIT DALI FRAME TO TX BUFFER command. Also owns bus
- * discovery and produces per-address `Light` handles.
+ * discovery (device type + level range) and produces per-address control handles.
  */
 import { LubaCommand } from '../luba/commands.js';
 import { LubaFrame } from '../luba/frame.js';
 import { LubaTransport } from '../luba/transport.js';
 import { encodeCommand, encodeDapc } from '../dali/codec.js';
 import {
+  DaliDeviceType,
   DaliOpcode,
   LEVEL_MASK,
-  MAX_LEVEL,
   MAX_SHORT_ADDRESS,
   MIN_SHORT_ADDRESS,
 } from '../dali/commands.js';
-import { Light } from './light.js';
+import { DaliControl, DiscoveredDevice, LevelRange } from './daliDevice.js';
+
+/** Fallback level range when a device doesn't answer MIN/MAX LEVEL queries. */
+const DEFAULT_LEVEL_RANGE: LevelRange = { min: 1, max: 254 };
 
 /** DALI line index — always 0 for the DALI-2 USB (single line). */
 const LINE = 0;
@@ -60,18 +63,6 @@ export function parseDaliAnswer(frame: LubaFrame): DaliAnswer {
   }
 }
 
-/** Map a HomeKit brightness percentage (0-100) to a DALI level (0-254). */
-export function percentToLevel(percent: number): number {
-  const clamped = Math.max(0, Math.min(100, percent));
-  return Math.round((clamped / 100) * MAX_LEVEL);
-}
-
-/** Map a DALI level (0-254) to a HomeKit brightness percentage (0-100). */
-export function levelToPercent(level: number): number {
-  const clamped = Math.max(0, Math.min(MAX_LEVEL, level));
-  return Math.round((clamped / MAX_LEVEL) * 100);
-}
-
 export class DaliGateway {
   constructor(private readonly transport: LubaTransport) {}
 
@@ -109,12 +100,36 @@ export class DaliGateway {
     }
   }
 
+  /** Query a device's DALI device type. Unknown / no answer -> DaliDeviceType.Unknown. */
+  async queryDeviceType(address: number): Promise<DaliDeviceType> {
+    try {
+      const answer = await this.queryCommand(address, DaliOpcode.QueryDeviceType);
+      if (answer.kind === 'value' && answer.value !== undefined && answer.value !== LEVEL_MASK) {
+        return answer.value as DaliDeviceType;
+      }
+      return DaliDeviceType.Unknown;
+    } catch {
+      return DaliDeviceType.Unknown;
+    }
+  }
+
+  /** Query a device's configured MIN LEVEL, or a default when it doesn't answer. */
+  queryMinLevel(address: number): Promise<number> {
+    return this.queryLevelValue(address, DaliOpcode.QueryMinLevel, DEFAULT_LEVEL_RANGE.min);
+  }
+
+  /** Query a device's configured MAX LEVEL, or a default when it doesn't answer. */
+  queryMaxLevel(address: number): Promise<number> {
+    return this.queryLevelValue(address, DaliOpcode.QueryMaxLevel, DEFAULT_LEVEL_RANGE.max);
+  }
+
   /**
    * Discover commissioned control gear by querying CONTROL GEAR PRESENT across
-   * every short address. Returns the present addresses in ascending order.
+   * every short address. For each present device also reads its device type and
+   * (for dimmable types) its MIN/MAX level. Returns devices in ascending order.
    */
-  async discover(): Promise<number[]> {
-    const present: number[] = [];
+  async discover(): Promise<DiscoveredDevice[]> {
+    const devices: DiscoveredDevice[] = [];
     for (let address = MIN_SHORT_ADDRESS; address <= MAX_SHORT_ADDRESS; address++) {
       try {
         const answer = await this.queryCommand(
@@ -122,25 +137,47 @@ export class DaliGateway {
           DaliOpcode.QueryControlGearPresent,
           DISCOVERY_TIMEOUT_MS,
         );
-        if (answer.kind === 'value' || answer.kind === 'yes') {
-          present.push(address);
+        if (answer.kind !== 'value' && answer.kind !== 'yes') {
+          continue;
         }
       } catch {
-        // No answer within the timeout -> address is not populated.
+        continue; // No answer within the timeout -> address is not populated.
       }
+
+      const deviceType = await this.queryDeviceType(address);
+      const levelRange =
+        deviceType === DaliDeviceType.Switching
+          ? { ...DEFAULT_LEVEL_RANGE }
+          : { min: await this.queryMinLevel(address), max: await this.queryMaxLevel(address) };
+      devices.push({ address, deviceType, levelRange });
     }
-    return present;
+    return devices;
   }
 
-  /** A handle scoped to one short address (the accessory's only dependency). */
-  getLight(address: number): Light {
+  /** A control handle scoped to one short address (the accessory's only dependency). */
+  getControl(address: number): DaliControl {
     return {
       address,
       setOn: (on: boolean): Promise<void> => (on ? this.on(address) : this.off(address)),
-      setBrightness: (percent: number): Promise<void> =>
-        percent <= 0 ? this.off(address) : this.setLevel(address, percentToLevel(percent)),
+      setLevel: (level: number): Promise<void> => this.setLevel(address, level),
       getLevel: (): Promise<number | undefined> => this.queryLevel(address),
     };
+  }
+
+  private async queryLevelValue(
+    address: number,
+    opcode: DaliOpcode,
+    fallback: number,
+  ): Promise<number> {
+    try {
+      const answer = await this.queryCommand(address, opcode);
+      if (answer.kind === 'value' && answer.value !== undefined && answer.value !== LEVEL_MASK) {
+        return answer.value;
+      }
+      return fallback;
+    } catch {
+      return fallback;
+    }
   }
 
   private sendCommand(address: number, opcode: DaliOpcode): Promise<void> {

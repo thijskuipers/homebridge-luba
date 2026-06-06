@@ -27,16 +27,28 @@ DALI and LUBA are two **independent** protocols; LUBA only carries opaque DALI
 frame bytes. Dependencies point inward:
 
 ```
-platform / platformAccessory  ->  gateway  ->  { dali/codec, luba/transport }  ->  { luba/frame, luba/link }
+platform / accessories/*  ->  gateway  ->  { dali/codec, luba/transport }  ->  { luba/frame, luba/link }
 ```
 
 - `src/luba/link.ts` — `SerialLink` interface + serialport impl + `autodetectPort`. Only place that touches hardware I/O.
 - `src/luba/frame.ts` — pure LUBA (de)serialization (`'Y'` guard + XOR checksum). No I/O.
 - `src/luba/transport.ts` — sends frames, parses RX stream, serializes ops, correlates request→response.
 - `src/luba/device.ts` — `LubaInterface`: device-level commands (settings/bus power, line status). Not DALI.
-- `src/dali/codec.ts` + `dali/commands.ts` — pure DALI 16-bit frame encoding + opcodes. Knows nothing about LUBA.
-- `src/gateway/daliGateway.ts` — adapter joining DALI↔LUBA; owns discovery; emits per-address `Light` handles.
-- `src/platform.ts` / `platformAccessory.ts` — Homebridge only; depend on `gateway`/`Light`, never on serial/framing.
+- `src/dali/codec.ts` + `dali/commands.ts` — pure DALI 16-bit frame encoding + opcodes + `DaliDeviceType`. Knows nothing about LUBA.
+- `src/gateway/daliGateway.ts` — adapter joining DALI↔LUBA; owns discovery (presence + device type + min/max level). HomeKit-agnostic: speaks raw DALI levels (0–254), never HomeKit %.
+- `src/gateway/daliDevice.ts` — the gateway's device model the accessory layer depends on: `DaliControl` (raw on/off/level), `DiscoveredDevice`, `DaliDevice`, `LevelRange`.
+- `src/accessories/` — Homebridge only. `lubaAccessory.ts` (abstract base: `configureInfo`/`acquireService`), per-type subclasses (`lubaLightbulb.ts`), `accessoryFactory.ts` (`accessoryKindForDevice` + `createAccessory`, dispatch on `DaliDeviceType`), `brightness.ts` (per-device %↔level mapper). Depend on `gateway`/`DaliDevice`, never on serial/framing.
+- `src/platform.ts` — Homebridge platform; runs discovery, reconciles accessories, calls the factory.
+
+### Adding a new device type
+
+1. Add the DALI device-type code to `DaliDeviceType` (`dali/commands.ts`) if new.
+2. Add an `AccessoryKind` + a `LubaAccessory` subclass (e.g. `lubaSwitch.ts` for DT7
+   switching → HAP `Service.Switch`), reusing `DaliControl` (on/off) — no new gateway
+   capability needed unless the type needs new DALI commands (e.g. DT8 colour would
+   add a `DaliColourControl` capability).
+3. Map the type in `accessoryKindForDevice` and instantiate it in `createAccessory`.
+4. Extend the `type` override enum in `config.schema.json` + `TypeOverride`.
 
 Tests use `test/fakeLink.ts` (a fake `SerialLink`) so the whole stack is testable
 without hardware. Add tests alongside any protocol/gateway change.
@@ -56,16 +68,22 @@ without hardware. Add tests alongside any protocol/gateway change.
   NEVER enable it if an external DALI supply is present (two-supply conflict).
 - **Port / VID:** Lunatone DALI-2 USB is VID `17b5` (PID `0201`), manufacturer
   "Lunatone". On macOS it enumerates as `/dev/cu.usbmodem*` (and `tty.usbmodem*`).
-- **Min level / fade:** low brightness % clamps to the driver's configured DALI min
-  level (device-side, set in DALI Cockpit), and reads during a fade show intermediate
-  values. Our encoding is correct (`100% → 254` exact).
+- **Min level / fade:** each device's configured DALI min/max level (set in DALI
+  Cockpit) is queried at discovery; `accessories/brightness.ts` maps HomeKit % onto
+  that range (1% → device min, 100% → device max, 0% → off). Reads during a fade show
+  intermediate values.
 - **Reference PDFs are image-based** — read them with `pdftotext -layout <pdf> out.txt`
   (poppler), not the Read tool, which can't render them here.
 
 ## Scope
 
-- v1: On/Off + Brightness for individual commissioned short addresses (0–63).
-- Deferred: DALI groups, colour/tunable white (DT8), live bus monitoring, commissioning.
+- v1: On/Off + Brightness for individual commissioned short addresses (0–63). The
+  accessory layer is structured (base + factory + per-type subclasses) to add more
+  device types; DT7 switching/relay → HomeKit Switch is the documented next type
+  (factory currently falls back to Lightbulb for it).
+- Deferred: DALI groups, colour/tunable white (DT8), DT7 Switch accessory, live bus
+  monitoring, commissioning, DALI-2 input devices (sensors, part 103 — different frame
+  format).
 - Devices must already be commissioned (short addresses assigned via DALI Cockpit).
 
 ## Publishing

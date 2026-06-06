@@ -2,14 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { LubaTransport } from '../src/luba/transport.js';
-import {
-  DaliGateway,
-  levelToPercent,
-  percentToLevel,
-  parseDaliAnswer,
-} from '../src/gateway/daliGateway.js';
+import { DaliGateway, parseDaliAnswer } from '../src/gateway/daliGateway.js';
 import { LubaCommand } from '../src/luba/commands.js';
-import { DaliOpcode } from '../src/dali/commands.js';
+import { DaliDeviceType, DaliOpcode } from '../src/dali/commands.js';
 import { answerEvent, FakeLink, noAnswerEvent } from './fakeLink.js';
 
 function makeGateway(): { link: FakeLink; gateway: DaliGateway } {
@@ -61,40 +56,96 @@ test('queryLevel returns undefined when the device does not answer', async () =>
   assert.equal(await gateway.queryLevel(5), undefined);
 });
 
-test('discover returns only addresses that report present', async () => {
+test('queryDeviceType maps the answered value to the enum', async () => {
+  const { link, gateway } = makeGateway();
+  link.responder = () => link.emit(answerEvent(DaliDeviceType.Colour));
+  assert.equal(await gateway.queryDeviceType(5), DaliDeviceType.Colour);
+});
+
+test('queryDeviceType returns Unknown on no answer', async () => {
+  const { link, gateway } = makeGateway();
+  link.responder = () => link.emit(noAnswerEvent());
+  assert.equal(await gateway.queryDeviceType(5), DaliDeviceType.Unknown);
+});
+
+test('queryMinLevel / queryMaxLevel resolve with the answered value', async () => {
+  const { link, gateway } = makeGateway();
+  link.responder = (frame) =>
+    link.emit(answerEvent(frame.data[3] === DaliOpcode.QueryMinLevel ? 85 : 250));
+  assert.equal(await gateway.queryMinLevel(5), 85);
+  assert.equal(await gateway.queryMaxLevel(5), 250);
+});
+
+test('queryMinLevel / queryMaxLevel fall back to defaults on no answer', async () => {
+  const { gateway } = makeGateway();
+  assert.equal(await gateway.queryMinLevel(5), 1);
+  assert.equal(await gateway.queryMaxLevel(5), 254);
+});
+
+test('discover returns present devices with type and level range', async () => {
   const present = new Set([3, 7, 42]);
   const { link, gateway } = makeGateway();
   link.responder = (frame) => {
-    // command frame address byte -> short address
-    const address = frame.data[2] >> 1;
-    link.emit(present.has(address) ? answerEvent(0xff) : noAnswerEvent());
+    const opcode = frame.data[3];
+    const address = frame.data[2] >> 1; // command frame address byte -> short address
+    switch (opcode) {
+      case DaliOpcode.QueryControlGearPresent:
+        return link.emit(present.has(address) ? answerEvent(0xff) : noAnswerEvent());
+      case DaliOpcode.QueryDeviceType:
+        return link.emit(answerEvent(DaliDeviceType.Led));
+      case DaliOpcode.QueryMinLevel:
+        return link.emit(answerEvent(85));
+      case DaliOpcode.QueryMaxLevel:
+        return link.emit(answerEvent(254));
+      default:
+        return link.emit(noAnswerEvent());
+    }
   };
   const found = await gateway.discover();
-  assert.deepEqual(found, [3, 7, 42]);
+  assert.deepEqual(found, [
+    { address: 3, deviceType: DaliDeviceType.Led, levelRange: { min: 85, max: 254 } },
+    { address: 7, deviceType: DaliDeviceType.Led, levelRange: { min: 85, max: 254 } },
+    { address: 42, deviceType: DaliDeviceType.Led, levelRange: { min: 85, max: 254 } },
+  ]);
 });
 
-test('getLight produces a handle that drives on/off and brightness', async () => {
+test('discover skips MIN/MAX queries for switching gear', async () => {
   const { link, gateway } = makeGateway();
-  const light = gateway.getLight(9);
-  assert.equal(light.address, 9);
+  const opcodes: number[] = [];
+  link.responder = (frame) => {
+    const opcode = frame.data[3];
+    opcodes.push(opcode);
+    switch (opcode) {
+      case DaliOpcode.QueryControlGearPresent:
+        return link.emit((frame.data[2] >> 1) === 2 ? answerEvent(0xff) : noAnswerEvent());
+      case DaliOpcode.QueryDeviceType:
+        return link.emit(answerEvent(DaliDeviceType.Switching));
+      default:
+        return link.emit(noAnswerEvent());
+    }
+  };
+  const found = await gateway.discover();
+  assert.deepEqual(found, [
+    { address: 2, deviceType: DaliDeviceType.Switching, levelRange: { min: 1, max: 254 } },
+  ]);
+  assert.ok(!opcodes.includes(DaliOpcode.QueryMinLevel));
+  assert.ok(!opcodes.includes(DaliOpcode.QueryMaxLevel));
+});
 
-  await light.setOn(true);
+test('getControl produces a handle that drives on/off and raw level', async () => {
+  const { link, gateway } = makeGateway();
+  const control = gateway.getControl(9);
+  assert.equal(control.address, 9);
+
+  await control.setOn(true);
   assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x13, DaliOpcode.GoToLastActiveLevel]);
 
-  await light.setBrightness(50);
-  // 50% -> round(0.5*254)=127, DAPC addr byte 9<<1=0x12
+  await control.setLevel(127);
+  // DAPC addr byte 9<<1=0x12, raw level 127 (no percent conversion here)
   assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x12, 127]);
 
-  await light.setBrightness(0);
-  // 0% -> off command
+  await control.setOn(false);
   assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x13, DaliOpcode.Off]);
-});
-
-test('brightness <-> level mapping is consistent at the extremes', () => {
-  assert.equal(percentToLevel(0), 0);
-  assert.equal(percentToLevel(100), 254);
-  assert.equal(levelToPercent(0), 0);
-  assert.equal(levelToPercent(254), 100);
 });
 
 test('parseDaliAnswer classifies event types', () => {

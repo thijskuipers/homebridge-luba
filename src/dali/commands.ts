@@ -7,6 +7,25 @@ export enum DaliOpcode {
   GoToLastActiveLevel = 0x0a,
   QueryActualLevel = 0xa0,
   QueryControlGearPresent = 0x91,
+  QueryDeviceType = 0x99,
+  QueryMinLevel = 0x9a,
+  QueryMaxLevel = 0x9b,
+}
+
+/**
+ * DALI control-gear device types (IEC 62386 part 2xx). Only the ones this plugin
+ * distinguishes are listed; everything else is treated as {@link DaliDeviceType.Unknown}.
+ *
+ * Note: a device that implements more than one device type answers QUERY DEVICE
+ * TYPE with 0xff ("more than one") and must be enumerated via QUERY NEXT DEVICE
+ * TYPE — deferred. Both that 0xff response and a no-answer map to `Unknown`.
+ */
+export enum DaliDeviceType {
+  Fluorescent = 0, // DT0
+  Led = 6, // DT6
+  Switching = 7, // DT7
+  Colour = 8, // DT8
+  Unknown = 0xff,
 }
 
 /** Lowest / highest valid DALI short address. */
