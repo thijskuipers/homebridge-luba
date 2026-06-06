@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { LubaTransport } from '../src/luba/transport.js';
-import { DaliGateway, parseDaliAnswer } from '../src/gateway/daliGateway.js';
+import { DaliGateway, isDaliAnswer, parseDaliAnswer } from '../src/gateway/daliGateway.js';
 import { LubaCommand } from '../src/luba/commands.js';
 import { DaliDeviceType, DaliOpcode } from '../src/dali/commands.js';
 import { answerEvent, FakeLink, noAnswerEvent } from './fakeLink.js';
@@ -146,6 +146,16 @@ test('getControl produces a handle that drives on/off and raw level', async () =
 
   await control.setOn(false);
   assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x13, DaliOpcode.Off]);
+});
+
+test('isDaliAnswer matches only event-type-1 EVENT MESSAGEs', () => {
+  assert.equal(isDaliAnswer({ command: LubaCommand.EventMessage, data: [0, 0, 0, 0x48] }), true);
+  // wrong command
+  assert.equal(isDaliAnswer({ command: 0, data: [0, 0, 0, 0x48] }), false);
+  // too short to hold a status byte
+  assert.equal(isDaliAnswer({ command: LubaCommand.EventMessage, data: [0, 0, 0] }), false);
+  // event type 0 (frame sent), not a response
+  assert.equal(isDaliAnswer({ command: LubaCommand.EventMessage, data: [0, 0, 0, 0x01] }), false);
 });
 
 test('parseDaliAnswer classifies event types', () => {

@@ -36,21 +36,26 @@ export interface DaliAnswer {
 }
 
 /**
- * Parse a LUBA EVENT MESSAGE that carries the answer to a sent DALI frame.
- * Assumes the device's default event filter (Tick + Line present), so the
- * status byte is at data index 3 and event data begins at index 4
- * (matches the LUBADevKit demos).
+ * True when a frame is the LUBA EVENT MESSAGE that carries the answer to a sent
+ * DALI frame (event type 1). Assumes the device's default event filter (Tick +
+ * Line present), so the status byte is at data index 3 and event data begins at
+ * index 4 (matches the LUBADevKit demos). Shared by the request matcher and the
+ * parser so both agree on what counts as an answer.
  */
+export function isDaliAnswer(frame: LubaFrame): boolean {
+  return (
+    frame.command === LubaCommand.EventMessage &&
+    frame.data.length >= 4 &&
+    ((frame.data[3] >> 6) & 0x03) === 1
+  );
+}
+
+/** Classify a DALI answer frame. Non-answer frames return `{ kind: 'other' }`. */
 export function parseDaliAnswer(frame: LubaFrame): DaliAnswer {
-  if (frame.command !== LubaCommand.EventMessage || frame.data.length < 4) {
+  if (!isDaliAnswer(frame)) {
     return { kind: 'other' };
   }
-  const status = frame.data[3];
-  const eventType = (status >> 6) & 0x03;
-  const eventInfo = status & 0x3f;
-  if (eventType !== 1) {
-    return { kind: 'other' }; // not a response to a sent frame
-  }
+  const eventInfo = frame.data[3] & 0x3f;
   switch (eventInfo) {
     case 0:
       return { kind: 'no' };
@@ -199,7 +204,7 @@ export class DaliGateway {
     const frame = await this.transport.request(
       LubaCommand.Add16BitDaliFrameToTxBuffer,
       [LINE, MODE_QUERY, addrByte, dataByte],
-      (f) => f.command === LubaCommand.EventMessage && ((f.data[3] >> 6) & 0x03) === 1,
+      isDaliAnswer,
       timeoutMs,
     );
     return parseDaliAnswer(frame);
