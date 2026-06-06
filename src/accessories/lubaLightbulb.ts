@@ -82,7 +82,14 @@ export class LubaLightbulbAccessory extends LubaAccessory {
   private async setBrightness(value: CharacteristicValue): Promise<void> {
     const percent = value as number;
     this.brightness = percent;
-    this.on = percent > 0;
+    // Changing brightness can switch the light on or off, and HomeKit clients
+    // don't always send a matching On write — keep the On characteristic in sync
+    // so the toggle reflects the light's real state.
+    const on = percent > 0;
+    if (on !== this.on) {
+      this.on = on;
+      this.service.updateCharacteristic(this.platform.Characteristic.On, on);
+    }
     try {
       await this.device.control.setLevel(this.mapper.percentToLevel(percent));
     } catch (err) {
