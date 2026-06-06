@@ -12,6 +12,15 @@ import { MAX_LEVEL, MAX_SHORT_ADDRESS, MIN_LEVEL, MIN_SHORT_ADDRESS } from './co
 
 export type Dali16BitFrame = [addressByte: number, dataByte: number];
 
+/**
+ * Address byte layout: bits 7-1 hold the short address, bit 0 selects the frame
+ * type (0 = direct arc power level, 1 = command).
+ */
+const SHORT_ADDRESS_SHIFT = 1;
+const FRAME_TYPE_LEVEL = 0x00; // DAPC: bit 0 = 0
+const FRAME_TYPE_COMMAND = 0x01; // command: bit 0 = 1
+const BYTE_MASK = 0xff;
+
 function assertShortAddress(addr: number): void {
   if (!Number.isInteger(addr) || addr < MIN_SHORT_ADDRESS || addr > MAX_SHORT_ADDRESS) {
     throw new RangeError(`DALI short address must be ${MIN_SHORT_ADDRESS}-${MAX_SHORT_ADDRESS}, got ${addr}`);
@@ -24,11 +33,17 @@ export function encodeDapc(shortAddress: number, level: number): Dali16BitFrame 
   if (!Number.isInteger(level) || level < MIN_LEVEL || level > MAX_LEVEL) {
     throw new RangeError(`DALI level must be ${MIN_LEVEL}-${MAX_LEVEL}, got ${level}`);
   }
-  return [(shortAddress << 1) & 0xff, level & 0xff];
+  return [
+    ((shortAddress << SHORT_ADDRESS_SHIFT) | FRAME_TYPE_LEVEL) & BYTE_MASK,
+    level & BYTE_MASK,
+  ];
 }
 
 /** A command (non-DAPC) frame addressed to a short address. */
 export function encodeCommand(shortAddress: number, opcode: number): Dali16BitFrame {
   assertShortAddress(shortAddress);
-  return [((shortAddress << 1) | 0x01) & 0xff, opcode & 0xff];
+  return [
+    ((shortAddress << SHORT_ADDRESS_SHIFT) | FRAME_TYPE_COMMAND) & BYTE_MASK,
+    opcode & BYTE_MASK,
+  ];
 }
