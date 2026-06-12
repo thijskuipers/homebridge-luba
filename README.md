@@ -66,8 +66,11 @@ Configure via the Homebridge UI, or add a platform block to `config.json`:
       "port": "/dev/ttyACM0",
       "baudRate": 38400,
       "internalBusPower": false,
-      "lights": [
+      "defaultOffMode": "off",
+      "defaultOnMode": "lastActiveLevel",
+      "devices": [
         { "address": 0, "name": "Kitchen Ceiling" },
+        { "address": 2, "name": "Hallway", "onMode": "recallMax", "offMode": "level0" },
         { "address": 5, "exclude": true }
       ]
     }
@@ -80,7 +83,34 @@ Configure via the Homebridge UI, or add a platform block to `config.json`:
 | `port`             | Serial port path (e.g. `/dev/ttyACM0`, `COM3`). Leave blank to auto-detect. |
 | `baudRate`         | Defaults to `38400` (the DALI-2 USB rate). |
 | `internalBusPower` | Enable the DALI-2 USB's built-in 30 mA bus power supply at startup. See below. |
-| `lights`           | Optional per-address overrides: `name` and/or `exclude`. |
+| `defaultOffMode`   | How HomeKit "off" is sent to all devices: `off` (DALI OFF, default) or `level0`. See below. |
+| `defaultOnMode`    | How HomeKit "on" is sent to all devices: `lastActiveLevel` (default), `recallMax`, `recallMin`, `level`, or `onAndStepUp`. See below. |
+| `defaultOnLevel`   | Brightness percent (1–100) used when the on mode is `level`. Defaults to `100`. |
+| `devices`          | Optional per-address overrides: `name`, `type`, `exclude`, `offMode`, `onMode`, `onLevel`. |
+
+### On/Off command variants
+
+Not all DALI control gear reacts the same way to the standard on/off commands,
+so both are configurable — platform-wide via `defaultOffMode`/`defaultOnMode`,
+or per device via `offMode`/`onMode` on a `devices` entry (the device setting
+wins).
+
+**Off** (`offMode` / `defaultOffMode`):
+
+| Value    | DALI command | When to use |
+|----------|--------------|-------------|
+| `off`    | OFF | Default. Some drivers switch off instantly instead of fading. |
+| `level0` | Set level 0 (DAPC 0) | Fades to off using the driver's configured fade time. |
+
+**On** (`onMode` / `defaultOnMode`):
+
+| Value             | DALI command | When to use |
+|-------------------|--------------|-------------|
+| `lastActiveLevel` | GO TO LAST ACTIVE LEVEL | Default. Some drivers ignore it and stay off — pick an alternative for those. |
+| `recallMax`       | RECALL MAX LEVEL | Always turn on at the device's maximum. |
+| `recallMin`       | RECALL MIN LEVEL | Always turn on at the device's minimum. |
+| `level`           | Set level (DAPC) | Turn on at a fixed brightness (`onLevel`/`defaultOnLevel`, in HomeKit percent); fades with the driver's fade time. |
+| `onAndStepUp`     | ON AND STEP UP | Turn on at minimum plus one step — works on drivers that ignore `lastActiveLevel`. |
 
 ### DALI bus power
 

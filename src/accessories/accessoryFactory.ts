@@ -11,6 +11,7 @@ import { DaliDevice } from '../gateway/daliDevice.js';
 import { LubaPlatform } from '../platform.js';
 import { LubaAccessory } from './lubaAccessory.js';
 import { LubaLightbulbAccessory } from './lubaLightbulb.js';
+import { OnOffBehavior } from './onOffBehavior.js';
 
 export enum AccessoryKind {
   Lightbulb = 'light',
@@ -44,6 +45,7 @@ export function createAccessory(
   platform: LubaPlatform,
   accessory: PlatformAccessory,
   device: DaliDevice,
+  behavior: OnOffBehavior,
   override?: TypeOverride,
 ): LubaAccessory {
   const kind = accessoryKindForDevice(device.deviceType, override);
@@ -56,9 +58,9 @@ export function createAccessory(
         `DALI ${device.address}: switch/relay accessories are not implemented yet; ` +
           'exposing it as a Lightbulb for now.',
       );
-      return new LubaLightbulbAccessory(platform, accessory, device);
+      return new LubaLightbulbAccessory(platform, accessory, device, behavior);
     case AccessoryKind.Lightbulb:
     default:
-      return new LubaLightbulbAccessory(platform, accessory, device);
+      return new LubaLightbulbAccessory(platform, accessory, device, behavior);
   }
 }

@@ -35,6 +35,19 @@ test('off() sends OFF as a command frame', async () => {
   assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x07, DaliOpcode.Off]);
 });
 
+test('recallMaxLevel / recallMinLevel / onAndStepUp send their command frames', async () => {
+  const { link, gateway } = makeGateway();
+  // command frame for address 3: addrByte=(3<<1)|1=0x07
+  await gateway.recallMaxLevel(3);
+  assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x07, DaliOpcode.RecallMaxLevel]);
+
+  await gateway.recallMinLevel(3);
+  assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x07, DaliOpcode.RecallMinLevel]);
+
+  await gateway.onAndStepUp(3);
+  assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x07, DaliOpcode.OnAndStepUp]);
+});
+
 test('queryLevel resolves with the answered value', async () => {
   const { link, gateway } = makeGateway();
   link.responder = () => link.emit(answerEvent(200));
@@ -146,6 +159,15 @@ test('getControl produces a handle that drives on/off and raw level', async () =
 
   await control.setOn(false);
   assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x13, DaliOpcode.Off]);
+
+  await control.recallMaxLevel();
+  assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x13, DaliOpcode.RecallMaxLevel]);
+
+  await control.recallMinLevel();
+  assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x13, DaliOpcode.RecallMinLevel]);
+
+  await control.onAndStepUp();
+  assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x13, DaliOpcode.OnAndStepUp]);
 });
 
 test('isDaliAnswer matches only event-type-1 EVENT MESSAGEs', () => {

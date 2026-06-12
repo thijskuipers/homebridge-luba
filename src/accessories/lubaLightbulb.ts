@@ -11,6 +11,10 @@ import { DaliDevice } from '../gateway/daliDevice.js';
 import { LubaPlatform } from '../platform.js';
 import { LubaAccessory } from './lubaAccessory.js';
 import { LevelMapper, makeLevelMapper } from './brightness.js';
+import { OnOffBehavior } from './onOffBehavior.js';
+
+/** HomeKit brightness shown after ON AND STEP UP (device min + one step ≈ 1%). */
+const STEP_UP_BRIGHTNESS_PERCENT = 1;
 
 export class LubaLightbulbAccessory extends LubaAccessory {
   private readonly mapper: LevelMapper;
@@ -20,7 +24,12 @@ export class LubaLightbulbAccessory extends LubaAccessory {
   private on = false;
   private brightness = 100;
 
-  constructor(platform: LubaPlatform, accessory: PlatformAccessory, device: DaliDevice) {
+  constructor(
+    platform: LubaPlatform,
+    accessory: PlatformAccessory,
+    device: DaliDevice,
+    private readonly behavior: OnOffBehavior,
+  ) {
     super(platform, accessory, device);
     this.mapper = makeLevelMapper(device.levelRange);
     this.configureDevice();
@@ -70,12 +79,48 @@ export class LubaLightbulbAccessory extends LubaAccessory {
     const on = value as boolean;
     this.on = on;
     try {
-      await this.device.control.setOn(on);
+      await (on ? this.sendOn() : this.sendOff());
     } catch (err) {
       this.platform.log.error(
         `Failed to set On for DALI ${this.device.address}:`,
         err instanceof Error ? err.message : err,
       );
+    }
+  }
+
+  /** Send the configured "on" command and sync the cached brightness when the resulting level is known. */
+  private sendOn(): Promise<void> {
+    const { control } = this.device;
+    switch (this.behavior.onMode) {
+      case 'recallMax':
+        this.updateBrightness(100);
+        return control.recallMaxLevel();
+      case 'recallMin':
+        this.updateBrightness(this.mapper.levelToPercent(this.device.levelRange.min));
+        return control.recallMinLevel();
+      case 'level':
+        this.updateBrightness(this.behavior.onLevelPercent);
+        return control.setLevel(this.mapper.percentToLevel(this.behavior.onLevelPercent));
+      case 'onAndStepUp':
+        this.updateBrightness(STEP_UP_BRIGHTNESS_PERCENT);
+        return control.onAndStepUp();
+      case 'lastActiveLevel':
+      default:
+        // Resulting level is whatever the gear last had — leave the cache alone.
+        return control.setOn(true);
+    }
+  }
+
+  /** Send the configured "off" command. The cached brightness keeps its last value. */
+  private sendOff(): Promise<void> {
+    const { control } = this.device;
+    return this.behavior.offMode === 'level0' ? control.setLevel(0) : control.setOn(false);
+  }
+
+  private updateBrightness(percent: number): void {
+    if (percent !== this.brightness) {
+      this.brightness = percent;
+      this.service.updateCharacteristic(this.platform.Characteristic.Brightness, percent);
     }
   }
 

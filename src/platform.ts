@@ -15,6 +15,7 @@ import { LubaInterface } from './luba/device.js';
 import { DaliGateway } from './gateway/daliGateway.js';
 import { DiscoveredDevice } from './gateway/daliDevice.js';
 import { createAccessory, TypeOverride } from './accessories/accessoryFactory.js';
+import { resolveOnOffBehavior } from './accessories/onOffBehavior.js';
 import { DaliDeviceType, MAX_SHORT_ADDRESS, MIN_SHORT_ADDRESS } from './dali/commands.js';
 
 interface DeviceConfig {
@@ -22,12 +23,18 @@ interface DeviceConfig {
   name?: string;
   type?: TypeOverride;
   exclude?: boolean;
+  offMode?: string;
+  onMode?: string;
+  onLevel?: number;
 }
 
 interface LubaPlatformConfig extends PlatformConfig {
   port?: string;
   baudRate?: number;
   internalBusPower?: boolean;
+  defaultOffMode?: string;
+  defaultOnMode?: string;
+  defaultOnLevel?: number;
   devices?: DeviceConfig[];
 }
 
@@ -200,7 +207,15 @@ export class LubaPlatform implements DynamicPlatformPlugin {
       }
 
       const device = { address, deviceType, levelRange, control: gateway.getControl(address) };
-      createAccessory(this, accessory, device, override?.type);
+      const behavior = resolveOnOffBehavior(
+        {
+          offMode: this.config.defaultOffMode,
+          onMode: this.config.defaultOnMode,
+          onLevel: this.config.defaultOnLevel,
+        },
+        override,
+      );
+      createAccessory(this, accessory, device, behavior, override?.type);
     }
 
     // Prune cached accessories that are no longer present on the bus.

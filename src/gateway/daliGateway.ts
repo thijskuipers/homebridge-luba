@@ -98,6 +98,21 @@ export class DaliGateway {
     return this.sendCommand(address, DaliOpcode.Off);
   }
 
+  /** Go to the device's configured maximum level (DALI RECALL MAX LEVEL). */
+  recallMaxLevel(address: number): Promise<void> {
+    return this.sendCommand(address, DaliOpcode.RecallMaxLevel);
+  }
+
+  /** Go to the device's configured minimum level (DALI RECALL MIN LEVEL). */
+  recallMinLevel(address: number): Promise<void> {
+    return this.sendCommand(address, DaliOpcode.RecallMinLevel);
+  }
+
+  /** Switch on at min level and step up once (DALI ON AND STEP UP). */
+  onAndStepUp(address: number): Promise<void> {
+    return this.sendCommand(address, DaliOpcode.OnAndStepUp);
+  }
+
   /** Direct arc power: set the level (0-254). */
   setLevel(address: number, level: number): Promise<void> {
     const [addrByte, dataByte] = encodeDapc(address, level);
@@ -181,6 +196,9 @@ export class DaliGateway {
     return {
       address,
       setOn: (on: boolean): Promise<void> => (on ? this.on(address) : this.off(address)),
+      recallMaxLevel: (): Promise<void> => this.recallMaxLevel(address),
+      recallMinLevel: (): Promise<void> => this.recallMinLevel(address),
+      onAndStepUp: (): Promise<void> => this.onAndStepUp(address),
       setLevel: (level: number): Promise<void> => this.setLevel(address, level),
       getLevel: (): Promise<number | undefined> => this.queryLevel(address),
     };

@@ -24,6 +24,15 @@ export interface DaliControl {
   /** Turn on (recall last active level) or off. */
   setOn(on: boolean): Promise<void>;
 
+  /** Go to the device's configured maximum level (RECALL MAX LEVEL). */
+  recallMaxLevel(): Promise<void>;
+
+  /** Go to the device's configured minimum level (RECALL MIN LEVEL). */
+  recallMinLevel(): Promise<void>;
+
+  /** Switch on at min level and step up once (ON AND STEP UP). */
+  onAndStepUp(): Promise<void>;
+
   /** Direct arc power: set the raw DALI level (0-254). */
   setLevel(level: number): Promise<void>;
 

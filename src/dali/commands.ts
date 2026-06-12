@@ -4,6 +4,9 @@
  */
 export enum DaliOpcode {
   Off = 0x00,
+  RecallMaxLevel = 0x05,
+  RecallMinLevel = 0x06,
+  OnAndStepUp = 0x08,
   GoToLastActiveLevel = 0x0a,
   QueryActualLevel = 0xa0,
   QueryControlGearPresent = 0x91,

@@ -37,7 +37,7 @@ platform / accessories/*  ->  gateway  ->  { dali/codec, luba/transport }  ->  {
 - `src/dali/codec.ts` + `dali/commands.ts` — pure DALI 16-bit frame encoding + opcodes + `DaliDeviceType`. Knows nothing about LUBA.
 - `src/gateway/daliGateway.ts` — adapter joining DALI↔LUBA; owns discovery (presence + device type + min/max level). HomeKit-agnostic: speaks raw DALI levels (0–254), never HomeKit %.
 - `src/gateway/daliDevice.ts` — the gateway's device model the accessory layer depends on: `DaliControl` (raw on/off/level), `DiscoveredDevice`, `DaliDevice`, `LevelRange`.
-- `src/accessories/` — Homebridge only. `lubaAccessory.ts` (abstract base: `configureInfo`/`acquireService`), per-type subclasses (`lubaLightbulb.ts`), `accessoryFactory.ts` (`accessoryKindForDevice` + `createAccessory`, dispatch on `DaliDeviceType`), `brightness.ts` (per-device %↔level mapper). Depend on `gateway`/`DaliDevice`, never on serial/framing.
+- `src/accessories/` — Homebridge only. `lubaAccessory.ts` (abstract base: `configureInfo`/`acquireService`), per-type subclasses (`lubaLightbulb.ts`), `accessoryFactory.ts` (`accessoryKindForDevice` + `createAccessory`, dispatch on `DaliDeviceType`), `brightness.ts` (per-device %↔level mapper), `onOffBehavior.ts` (resolves the configurable on/off command variants: device override → platform default → built-in default). Depend on `gateway`/`DaliDevice`, never on serial/framing.
 - `src/platform.ts` — Homebridge platform; runs discovery, reconciles accessories, calls the factory.
 
 ### Adding a new device type

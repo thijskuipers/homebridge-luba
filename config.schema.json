@@ -30,6 +30,40 @@
         "default": false,
         "description": "Enable the DALI-2 USB's built-in 30mA bus power supply at startup. Enable ONLY if there is no separate DALI bus power supply on the line — two active supplies will conflict."
       },
+      "defaultOffMode": {
+        "title": "Default Off Command",
+        "type": "string",
+        "default": "off",
+        "oneOf": [
+          { "title": "DALI OFF", "enum": ["off"] },
+          { "title": "Set level 0 (fades using the driver's fade time)", "enum": ["level0"] }
+        ],
+        "description": "How HomeKit 'off' is sent. Some drivers switch off instantly on DALI OFF but fade gracefully when set to level 0. Can be overridden per device."
+      },
+      "defaultOnMode": {
+        "title": "Default On Command",
+        "type": "string",
+        "default": "lastActiveLevel",
+        "oneOf": [
+          { "title": "Go to last active level", "enum": ["lastActiveLevel"] },
+          { "title": "Recall max level", "enum": ["recallMax"] },
+          { "title": "Recall min level", "enum": ["recallMin"] },
+          { "title": "Fixed level (set 'Default On Level')", "enum": ["level"] },
+          { "title": "On and step up", "enum": ["onAndStepUp"] }
+        ],
+        "description": "How HomeKit 'on' is sent. Some drivers ignore 'go to last active level' and stay off — pick an alternative for those. Can be overridden per device."
+      },
+      "defaultOnLevel": {
+        "title": "Default On Level (%)",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 100,
+        "description": "Brightness percentage used when the On command is 'Fixed level'.",
+        "condition": {
+          "functionBody": "return model.defaultOnMode === 'level';"
+        }
+      },
       "devices": {
         "title": "Device Overrides",
         "type": "array",
@@ -58,6 +92,41 @@
                 { "title": "Switch / relay", "enum": ["switch"] }
               ],
               "description": "Leave on Auto-detect to use the DALI device type reported by the device. Override only if a device misreports its type."
+            },
+            "offMode": {
+              "title": "Off Command",
+              "type": "string",
+              "default": "default",
+              "oneOf": [
+                { "title": "Use platform default", "enum": ["default"] },
+                { "title": "DALI OFF", "enum": ["off"] },
+                { "title": "Set level 0 (fades using the driver's fade time)", "enum": ["level0"] }
+              ],
+              "description": "Override the Default Off Command for this device."
+            },
+            "onMode": {
+              "title": "On Command",
+              "type": "string",
+              "default": "default",
+              "oneOf": [
+                { "title": "Use platform default", "enum": ["default"] },
+                { "title": "Go to last active level", "enum": ["lastActiveLevel"] },
+                { "title": "Recall max level", "enum": ["recallMax"] },
+                { "title": "Recall min level", "enum": ["recallMin"] },
+                { "title": "Fixed level (set 'On Level')", "enum": ["level"] },
+                { "title": "On and step up", "enum": ["onAndStepUp"] }
+              ],
+              "description": "Override the Default On Command for this device, e.g. for drivers that ignore 'go to last active level'."
+            },
+            "onLevel": {
+              "title": "On Level (%)",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Brightness percentage used when the On command is 'Fixed level'.",
+              "condition": {
+                "functionBody": "return model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].onMode === 'level';"
+              }
             },
             "exclude": {
               "title": "Exclude from HomeKit",
