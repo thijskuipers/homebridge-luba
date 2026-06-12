@@ -28,6 +28,14 @@ the result. This is the end-to-end check below the Homebridge/HomeKit layer.
    npx tsx scripts/probe.ts /dev/cu.usbmodemXXXX [--enable-bus-power]
    ```
 
+4. **Bus monitoring check (optional):** add `--monitor` to skip the blink test and
+   instead dump every DALI frame observed on the bus, decoded
+   (`RX <addr> <data> {target} dapc|command=<value> (level-changing)`). Runs until
+   Ctrl-C — start it with `run_in_background`, ask the user to actuate another DALI
+   controller (the test bus has a wall dimmer sending group-9 / short-addr-7
+   commands), then read the output file. It also enables received-frame events on
+   the device (EventFilter), which the plugin needs for live bus monitoring.
+
 ## Interpreting output
 
 - **"Bus voltage error: the DALI bus is not powered"** → no bus voltage. Either
