@@ -1,7 +1,7 @@
 /**
  * Standalone hardware smoke test (no Homebridge required).
  *
- *   npx tsx scripts/probe.ts [port] [--enable-bus-power]
+ *   npx tsx scripts/probe.ts [port] [--enable-bus-power] [--monitor]
  *
  * Opens the DALI-2 USB, optionally enables the integrated bus power supply,
  * checks for a bus voltage error, discovers commissioned devices, reads each
@@ -10,17 +10,24 @@
  *
  * Pass --enable-bus-power ONLY when there is no separate DALI power supply on
  * the line — two active supplies will conflict.
+ *
+ * --monitor: instead of the blink test, keep the port open and dump every DALI
+ * frame observed on the bus (use a wall dimmer / another controller to generate
+ * traffic). Verifies the received-frame event layout assumed by bus monitoring.
  */
 import { autodetectPort, SerialPortLink } from '../src/luba/link.js';
 import { LubaTransport } from '../src/luba/transport.js';
 import { LubaInterface } from '../src/luba/device.js';
 import { DaliGateway } from '../src/gateway/daliGateway.js';
+import { parseReceivedDaliFrame } from '../src/gateway/eventMessage.js';
+import { decodeForwardFrame, isLevelChangingFrame } from '../src/dali/codec.js';
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const enableBusPower = args.includes('--enable-bus-power');
+  const monitor = args.includes('--monitor');
   const path = args.find((a) => !a.startsWith('--')) ?? (await autodetectPort());
   if (!path) {
     console.error('No port given and none auto-detected. Usage: tsx scripts/probe.ts <port>');
@@ -66,6 +73,26 @@ async function main(): Promise<void> {
       `  addr ${address}: type=DT${deviceType}, ` +
         `range=${levelRange.min}-${levelRange.max}, level=${level ?? 'unknown'}`,
     );
+  }
+
+  if (monitor) {
+    const enabled = await iface.enableBusMonitorEvents();
+    console.log(`Received-frame events: ${enabled ? 'enabled' : 'COULD NOT ENABLE'}`);
+    console.log('Monitoring bus traffic — actuate another controller; Ctrl-C to stop.');
+    transport.onFrame((frame) => {
+      const received = parseReceivedDaliFrame(frame);
+      if (!received) {
+        return;
+      }
+      const hex = (n: number) => `0x${n.toString(16).padStart(2, '0')}`;
+      const decoded = decodeForwardFrame(received.addressByte, received.dataByte);
+      const meaning = decoded
+        ? `${JSON.stringify(decoded.target)} ${decoded.type}=${decoded.value}` +
+          `${isLevelChangingFrame(decoded) ? ' (level-changing)' : ''}`
+        : 'special/reserved';
+      console.log(`RX ${hex(received.addressByte)} ${hex(received.dataByte)}  ${meaning}`);
+    });
+    await new Promise(() => {}); // run until interrupted
   }
 
   if (devices.length > 0) {

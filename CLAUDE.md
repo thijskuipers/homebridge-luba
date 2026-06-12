@@ -34,8 +34,10 @@ platform / accessories/*  ->  gateway  ->  { dali/codec, luba/transport }  ->  {
 - `src/luba/frame.ts` — pure LUBA (de)serialization (`'Y'` guard + XOR checksum). No I/O.
 - `src/luba/transport.ts` — sends frames, parses RX stream, serializes ops, correlates request→response.
 - `src/luba/device.ts` — `LubaInterface`: device-level commands (settings/bus power, line status). Not DALI.
-- `src/dali/codec.ts` + `dali/commands.ts` — pure DALI 16-bit frame encoding + opcodes + `DaliDeviceType`. Knows nothing about LUBA.
-- `src/gateway/daliGateway.ts` — adapter joining DALI↔LUBA; owns discovery (presence + device type + min/max level). HomeKit-agnostic: speaks raw DALI levels (0–254), never HomeKit %.
+- `src/dali/codec.ts` + `dali/commands.ts` — pure DALI 16-bit frame encoding/decoding + opcodes + `DaliDeviceType`. Knows nothing about LUBA.
+- `src/gateway/daliGateway.ts` — adapter joining DALI↔LUBA; owns discovery (presence + device type + min/max level + group membership). HomeKit-agnostic: speaks raw DALI levels (0–254), never HomeKit %.
+- `src/gateway/eventMessage.ts` — parsing of LUBA EVENT MESSAGEs: answers to sent frames (type 1) and DALI frames received from the bus (type 2).
+- `src/gateway/busMonitor.ts` — `BusMonitor`: reacts to other controllers' bus traffic (observe → debounced QUERY ACTUAL LEVEL with settle re-queries for fades; group/broadcast fan-out) plus a slow fallback poll; reports raw levels via `onLevel`.
 - `src/gateway/daliDevice.ts` — the gateway's device model the accessory layer depends on: `DaliControl` (raw on/off/level), `DiscoveredDevice`, `DaliDevice`, `LevelRange`.
 - `src/accessories/` — Homebridge only. `lubaAccessory.ts` (abstract base: `configureInfo`/`acquireService`), per-type subclasses (`lubaLightbulb.ts`), `accessoryFactory.ts` (`accessoryKindForDevice` + `createAccessory`, dispatch on `DaliDeviceType`), `brightness.ts` (per-device %↔level mapper), `onOffBehavior.ts` (resolves the configurable on/off command variants: device override → platform default → built-in default). Depend on `gateway`/`DaliDevice`, never on serial/framing.
 - `src/platform.ts` — Homebridge platform; runs discovery, reconciles accessories, calls the factory.
@@ -88,8 +90,12 @@ without hardware. Add tests alongside any protocol/gateway change.
   accessory layer is structured (base + factory + per-type subclasses) to add more
   device types; DT7 switching/relay → HomeKit Switch is the documented next type
   (factory currently falls back to Lightbulb for it).
-- Deferred: DALI groups, colour/tunable white (DT8), DT7 Switch accessory, live bus
-  monitoring, commissioning, DALI-2 input devices (sensors, part 103 — different frame
+- v0.2: live bus monitoring — external controllers' changes reach HomeKit via
+  `BusMonitor` (observe → re-query + fallback poll). The received-frame event layout
+  (`[addr, data]` at event data[4..5]) is hardware-verified (probe `--monitor` decoded
+  a wall dimmer's group + short-address commands correctly).
+- Deferred: DALI groups as accessories, colour/tunable white (DT8), DT7 Switch
+  accessory, commissioning, DALI-2 input devices (sensors, part 103 — different frame
   format).
 - Devices must already be commissioned (short addresses assigned via DALI Cockpit).
 

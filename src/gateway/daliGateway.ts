@@ -5,7 +5,6 @@
  * discovery (device type + level range) and produces per-address control handles.
  */
 import { LubaCommand } from '../luba/commands.js';
-import { LubaFrame } from '../luba/frame.js';
 import { LubaTransport } from '../luba/transport.js';
 import { encodeCommand, encodeDapc } from '../dali/codec.js';
 import {
@@ -16,6 +15,10 @@ import {
   MIN_SHORT_ADDRESS,
 } from '../dali/commands.js';
 import { DaliControl, DiscoveredDevice, LevelRange } from './daliDevice.js';
+import { DaliAnswer, isDaliAnswer, parseDaliAnswer } from './eventMessage.js';
+
+export { isDaliAnswer, parseDaliAnswer } from './eventMessage.js';
+export type { DaliAnswer } from './eventMessage.js';
 
 /** Fallback level range when a device doesn't answer MIN/MAX LEVEL queries. */
 const DEFAULT_LEVEL_RANGE: LevelRange = { min: 1, max: 254 };
@@ -30,60 +33,8 @@ const MODE_QUERY = 0x41; // wait for response, priority 1
 /** Per-address presence-query timeout during discovery (ms). */
 const DISCOVERY_TIMEOUT_MS = 150;
 
-export interface DaliAnswer {
-  kind: 'value' | 'yes' | 'no' | 'other';
-  value?: number;
-}
-
-/**
- * Layout of a LUBA EVENT MESSAGE that answers a sent DALI frame. With the
- * device's default event filter (Tick + Line present) the status byte sits at
- * data index 3 and an 8-bit answer value (when present) at index 5 (matches the
- * LUBADevKit demos). The status byte packs an event TYPE in bits 7-6 and an
- * event INFO code in bits 5-0.
- */
-const STATUS_BYTE_INDEX = 3;
-const ANSWER_VALUE_INDEX = 5;
-const EVENT_TYPE_SHIFT = 6; // bits 7-6
-const EVENT_TYPE_MASK = 0x03;
-const EVENT_INFO_MASK = 0x3f; // bits 5-0
-const EVENT_TYPE_ANSWER = 1; // "response to a sent forward frame"
-
-/** Event INFO codes (bits 5-0) carried by an answer event. */
-const ANSWER_NONE = 0; // no device answered / collision
-const ANSWER_WITH_VALUE = 8; // an 8-bit data value follows
-const ANSWER_YES = 0x3f; // backward frame received ("yes")
-
-/**
- * True when a frame is the LUBA EVENT MESSAGE that carries the answer to a sent
- * DALI frame (event type 1). Shared by the request matcher and the parser so
- * both agree on what counts as an answer.
- */
-export function isDaliAnswer(frame: LubaFrame): boolean {
-  return (
-    frame.command === LubaCommand.EventMessage &&
-    frame.data.length > STATUS_BYTE_INDEX &&
-    ((frame.data[STATUS_BYTE_INDEX] >> EVENT_TYPE_SHIFT) & EVENT_TYPE_MASK) === EVENT_TYPE_ANSWER
-  );
-}
-
-/** Classify a DALI answer frame. Non-answer frames return `{ kind: 'other' }`. */
-export function parseDaliAnswer(frame: LubaFrame): DaliAnswer {
-  if (!isDaliAnswer(frame)) {
-    return { kind: 'other' };
-  }
-  const eventInfo = frame.data[STATUS_BYTE_INDEX] & EVENT_INFO_MASK;
-  switch (eventInfo) {
-    case ANSWER_NONE:
-      return { kind: 'no' };
-    case ANSWER_WITH_VALUE:
-      return { kind: 'value', value: frame.data[ANSWER_VALUE_INDEX] };
-    case ANSWER_YES:
-      return { kind: 'yes' };
-    default:
-      return { kind: 'other' };
-  }
-}
+/** Width of one QUERY GROUPS answer (groups 0-7 / 8-15 each cover 8 groups). */
+const GROUPS_PER_QUERY = 8;
 
 export class DaliGateway {
   constructor(private readonly transport: LubaTransport) {}
@@ -161,9 +112,31 @@ export class DaliGateway {
   }
 
   /**
+   * Query a device's group membership as a 16-bit bitmask (bit N = member of
+   * group N). Unlike level queries, 0xff is a valid answer here ("member of all
+   * eight groups"), so the raw value is used. A half that doesn't answer
+   * contributes no memberships.
+   */
+  async queryGroups(address: number): Promise<number> {
+    const low = await this.queryGroupsHalf(address, DaliOpcode.QueryGroups0To7);
+    const high = await this.queryGroupsHalf(address, DaliOpcode.QueryGroups8To15);
+    return low | (high << GROUPS_PER_QUERY);
+  }
+
+  private async queryGroupsHalf(address: number, opcode: DaliOpcode): Promise<number> {
+    try {
+      const answer = await this.queryCommand(address, opcode);
+      return answer.kind === 'value' && answer.value !== undefined ? answer.value : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
    * Discover commissioned control gear by querying CONTROL GEAR PRESENT across
-   * every short address. For each present device also reads its device type and
-   * (for dimmable types) its MIN/MAX level. Returns devices in ascending order.
+   * every short address. For each present device also reads its device type,
+   * (for dimmable types) its MIN/MAX level, and its group membership. Returns
+   * devices in ascending order.
    */
   async discover(): Promise<DiscoveredDevice[]> {
     const devices: DiscoveredDevice[] = [];
@@ -186,7 +159,8 @@ export class DaliGateway {
         deviceType === DaliDeviceType.Switching
           ? { ...DEFAULT_LEVEL_RANGE }
           : { min: await this.queryMinLevel(address), max: await this.queryMaxLevel(address) };
-      devices.push({ address, deviceType, levelRange });
+      const groups = await this.queryGroups(address);
+      devices.push({ address, deviceType, levelRange, groups });
     }
     return devices;
   }

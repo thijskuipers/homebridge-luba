@@ -2,8 +2,9 @@
  * A HomeKit Lightbulb backed by a single dimmable DALI device. Maps the On and
  * Brightness characteristics onto the device's `control` handle, using a
  * per-device level mapper so brightness reflects the device's real min/max range.
- * State is cached in the accessory (no live bus monitoring); the actual level is
- * seeded once from the device when the accessory is created.
+ * State is cached in the accessory: seeded once from the device when the
+ * accessory is created, then kept fresh by HomeKit writes and by bus monitoring
+ * (`updateFromBus`) when other DALI controllers change the level.
  */
 import type { CharacteristicValue, PlatformAccessory, Service } from 'homebridge';
 
@@ -75,6 +76,17 @@ export class LubaLightbulbAccessory extends LubaAccessory {
     }
   }
 
+  /**
+   * Push an externally observed level (bus monitoring) into HomeKit. Level 0
+   * turns the light off but keeps the cached brightness, mirroring sendOff.
+   */
+  updateFromBus(level: number): void {
+    this.updateOn(level > 0);
+    if (level > 0) {
+      this.updateBrightness(this.mapper.levelToPercent(level));
+    }
+  }
+
   private async setOn(value: CharacteristicValue): Promise<void> {
     const on = value as boolean;
     this.on = on;
@@ -124,17 +136,20 @@ export class LubaLightbulbAccessory extends LubaAccessory {
     }
   }
 
+  private updateOn(on: boolean): void {
+    if (on !== this.on) {
+      this.on = on;
+      this.service.updateCharacteristic(this.platform.Characteristic.On, on);
+    }
+  }
+
   private async setBrightness(value: CharacteristicValue): Promise<void> {
     const percent = value as number;
     this.brightness = percent;
     // Changing brightness can switch the light on or off, and HomeKit clients
     // don't always send a matching On write — keep the On characteristic in sync
     // so the toggle reflects the light's real state.
-    const on = percent > 0;
-    if (on !== this.on) {
-      this.on = on;
-      this.service.updateCharacteristic(this.platform.Characteristic.On, on);
-    }
+    this.updateOn(percent > 0);
     try {
       await this.device.control.setLevel(this.mapper.percentToLevel(percent));
     } catch (err) {

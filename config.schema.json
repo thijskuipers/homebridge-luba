@@ -30,6 +30,20 @@
         "default": false,
         "description": "Enable the DALI-2 USB's built-in 30mA bus power supply at startup. Enable ONLY if there is no separate DALI bus power supply on the line — two active supplies will conflict."
       },
+      "busMonitor": {
+        "title": "React to other DALI controllers",
+        "type": "boolean",
+        "default": true,
+        "description": "Watch the DALI bus for commands sent by other controllers (wall dimmers, scene panels) and update HomeKit within a couple of seconds."
+      },
+      "pollIntervalSeconds": {
+        "title": "Fallback Poll Interval (seconds)",
+        "type": "integer",
+        "default": 60,
+        "minimum": 0,
+        "maximum": 3600,
+        "description": "Safety-net re-query of every device's level to catch changes the bus watcher missed. Set 0 to disable polling."
+      },
       "defaultOffMode": {
         "title": "Default Off Command",
         "type": "string",

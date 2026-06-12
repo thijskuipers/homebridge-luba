@@ -1,14 +1,22 @@
 /**
- * Pure encoding of 16-bit DALI forward frames. No LUBA, no I/O.
+ * Pure encoding and decoding of 16-bit DALI forward frames. No LUBA, no I/O.
  *
- * Address byte (LUBA Protocol §2.1.2):
+ * Address byte (LUBA Protocol §2.1.2 / IEC 62386-102):
  *   Direct Arc Power (level): short address N -> 0AAAAAA0, data byte = level.
  *   Command:                  short address N -> 0AAAAAA1, data byte = opcode.
+ *   Group address G:          100AAAAS
+ *   Broadcast:                1111111S (and 1111110S broadcast unaddressed)
  *
  * The two bytes are returned high-byte-first ([address, dataOrLevel]); the LUBA
  * layer sends DALI data in big-endian order.
  */
-import { MAX_LEVEL, MAX_SHORT_ADDRESS, MIN_LEVEL, MIN_SHORT_ADDRESS } from './commands.js';
+import {
+  MAX_LEVEL,
+  MAX_LEVEL_AFFECTING_OPCODE,
+  MAX_SHORT_ADDRESS,
+  MIN_LEVEL,
+  MIN_SHORT_ADDRESS,
+} from './commands.js';
 
 export type Dali16BitFrame = [addressByte: number, dataByte: number];
 
@@ -46,4 +54,62 @@ export function encodeCommand(shortAddress: number, opcode: number): Dali16BitFr
     ((shortAddress << SHORT_ADDRESS_SHIFT) | FRAME_TYPE_COMMAND) & BYTE_MASK,
     opcode & BYTE_MASK,
   ];
+}
+
+/** Who a decoded forward frame addresses. */
+export type DaliTarget =
+  | { kind: 'short'; address: number }
+  | { kind: 'group'; group: number }
+  | { kind: 'broadcast' };
+
+/** A 16-bit DALI forward frame observed on the bus, decoded. */
+export interface DecodedForwardFrame {
+  target: DaliTarget;
+  /** `value` holds the level for 'dapc', the opcode for 'command'. */
+  type: 'dapc' | 'command';
+  value: number;
+}
+
+/**
+ * Address-byte patterns beyond short addresses. A short address has bit 7 = 0;
+ * group addresses are 100AAAAS (top three bits 100); 0xfc-0xff cover broadcast
+ * (1111111S) and broadcast unaddressed (1111110S). The remaining patterns
+ * (101xxxxx / 110xxxxx) are DALI special commands and reserved values.
+ */
+const SHORT_ADDRESS_FLAG_BIT = 0x80; // bit 7 = 0 -> short address
+const GROUP_PREFIX_MASK = 0xe0; // top three bits select group addressing
+const GROUP_PREFIX = 0x80; // 100xxxxx
+const GROUP_ADDRESS_MASK = 0x0f; // bits 4-1 after the frame-type shift
+const BROADCAST_MIN = 0xfc; // 1111110S (unaddressed) and 1111111S
+const FRAME_TYPE_BIT = 0x01;
+
+/**
+ * Decode an observed 16-bit forward frame's address byte. Returns undefined for
+ * frames that don't address control gear (special commands, reserved patterns).
+ */
+export function decodeForwardFrame(
+  addressByte: number,
+  dataByte: number,
+): DecodedForwardFrame | undefined {
+  const type = (addressByte & FRAME_TYPE_BIT) === FRAME_TYPE_LEVEL ? 'dapc' : 'command';
+  const value = dataByte & BYTE_MASK;
+  if ((addressByte & SHORT_ADDRESS_FLAG_BIT) === 0) {
+    return { target: { kind: 'short', address: addressByte >> SHORT_ADDRESS_SHIFT }, type, value };
+  }
+  if (addressByte >= BROADCAST_MIN) {
+    return { target: { kind: 'broadcast' }, type, value };
+  }
+  if ((addressByte & GROUP_PREFIX_MASK) === GROUP_PREFIX) {
+    return {
+      target: { kind: 'group', group: (addressByte >> SHORT_ADDRESS_SHIFT) & GROUP_ADDRESS_MASK },
+      type,
+      value,
+    };
+  }
+  return undefined;
+}
+
+/** True when an observed frame can change a device's light output. */
+export function isLevelChangingFrame(frame: DecodedForwardFrame): boolean {
+  return frame.type === 'dapc' || frame.value <= MAX_LEVEL_AFFECTING_OPCODE;
 }

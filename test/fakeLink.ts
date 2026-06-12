@@ -77,3 +77,13 @@ export function noAnswerEvent(): Buffer {
   // status 0x40 = event type 1, info 0
   return encode(49, [0, 0, 0, 0x40, 1]);
 }
+
+/**
+ * Build a LUBA EVENT MESSAGE for a 16-bit DALI forward frame observed on the
+ * bus (event type 2, info 16 = received bit count), as sent by another
+ * controller.
+ */
+export function receivedFrameEvent(addressByte: number, dataByte: number): Buffer {
+  // status 0x90 = event type 2, info 16
+  return encode(49, [0, 0, 0, 0x90, addressByte, dataByte]);
+}

@@ -95,7 +95,7 @@ test('queryMinLevel / queryMaxLevel fall back to defaults on no answer', async (
   assert.equal(await gateway.queryMaxLevel(5), 254);
 });
 
-test('discover returns present devices with type and level range', async () => {
+test('discover returns present devices with type, level range and groups', async () => {
   const present = new Set([3, 7, 42]);
   const { link, gateway } = makeGateway();
   link.responder = (frame) => {
@@ -110,16 +110,35 @@ test('discover returns present devices with type and level range', async () => {
         return link.emit(answerEvent(85));
       case DaliOpcode.QueryMaxLevel:
         return link.emit(answerEvent(254));
+      case DaliOpcode.QueryGroups0To7:
+        return link.emit(answerEvent(0x04)); // member of group 2
+      case DaliOpcode.QueryGroups8To15:
+        return link.emit(answerEvent(0x01)); // member of group 8
       default:
         return link.emit(noAnswerEvent());
     }
   };
   const found = await gateway.discover();
+  const expected = { deviceType: DaliDeviceType.Led, levelRange: { min: 85, max: 254 }, groups: 0x0104 };
   assert.deepEqual(found, [
-    { address: 3, deviceType: DaliDeviceType.Led, levelRange: { min: 85, max: 254 } },
-    { address: 7, deviceType: DaliDeviceType.Led, levelRange: { min: 85, max: 254 } },
-    { address: 42, deviceType: DaliDeviceType.Led, levelRange: { min: 85, max: 254 } },
+    { address: 3, ...expected },
+    { address: 7, ...expected },
+    { address: 42, ...expected },
   ]);
+});
+
+test('queryGroups combines both halves into a 16-bit mask, treating 0xff as valid', async () => {
+  const { link, gateway } = makeGateway();
+  link.responder = (frame) =>
+    link.emit(answerEvent(frame.data[3] === DaliOpcode.QueryGroups0To7 ? 0xff : 0x80));
+  // member of all of groups 0-7 (0xff is a mask value for level queries, not here)
+  assert.equal(await gateway.queryGroups(5), 0x80ff);
+});
+
+test('queryGroups treats a missing answer as no memberships', async () => {
+  const { link, gateway } = makeGateway();
+  link.responder = () => link.emit(noAnswerEvent());
+  assert.equal(await gateway.queryGroups(5), 0);
 });
 
 test('discover skips MIN/MAX queries for switching gear', async () => {
@@ -139,7 +158,7 @@ test('discover skips MIN/MAX queries for switching gear', async () => {
   };
   const found = await gateway.discover();
   assert.deepEqual(found, [
-    { address: 2, deviceType: DaliDeviceType.Switching, levelRange: { min: 1, max: 254 } },
+    { address: 2, deviceType: DaliDeviceType.Switching, levelRange: { min: 1, max: 254 }, groups: 0 },
   ]);
   assert.ok(!opcodes.includes(DaliOpcode.QueryMinLevel));
   assert.ok(!opcodes.includes(DaliOpcode.QueryMaxLevel));

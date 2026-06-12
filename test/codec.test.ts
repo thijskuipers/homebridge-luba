@@ -1,7 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { encodeCommand, encodeDapc } from '../src/dali/codec.js';
+import {
+  decodeForwardFrame,
+  encodeCommand,
+  encodeDapc,
+  isLevelChangingFrame,
+} from '../src/dali/codec.js';
 import { DaliOpcode } from '../src/dali/commands.js';
 
 test('encodeDapc sets the address byte to addr<<1 and carries the level', () => {
@@ -25,4 +30,75 @@ test('encoders reject out-of-range short addresses', () => {
 test('encodeDapc rejects out-of-range levels', () => {
   assert.throws(() => encodeDapc(0, -1), RangeError);
   assert.throws(() => encodeDapc(0, 255), RangeError);
+});
+
+test('decodeForwardFrame decodes short-address DAPC and command frames', () => {
+  assert.deepEqual(decodeForwardFrame(0x0a, 0xfe), {
+    target: { kind: 'short', address: 5 },
+    type: 'dapc',
+    value: 254,
+  });
+  assert.deepEqual(decodeForwardFrame(0x0b, DaliOpcode.Off), {
+    target: { kind: 'short', address: 5 },
+    type: 'command',
+    value: DaliOpcode.Off,
+  });
+  // decode inverts encode
+  assert.deepEqual(decodeForwardFrame(...encodeDapc(63, 128)), {
+    target: { kind: 'short', address: 63 },
+    type: 'dapc',
+    value: 128,
+  });
+});
+
+test('decodeForwardFrame decodes group frames (100AAAAS)', () => {
+  // group 2, command: 0b1000_0101
+  assert.deepEqual(decodeForwardFrame(0x85, DaliOpcode.Off), {
+    target: { kind: 'group', group: 2 },
+    type: 'command',
+    value: DaliOpcode.Off,
+  });
+  // group 15, DAPC: 0b1001_1110
+  assert.deepEqual(decodeForwardFrame(0x9e, 100), {
+    target: { kind: 'group', group: 15 },
+    type: 'dapc',
+    value: 100,
+  });
+});
+
+test('decodeForwardFrame decodes broadcast (and broadcast unaddressed) frames', () => {
+  for (const addressByte of [0xfc, 0xfe]) {
+    assert.deepEqual(decodeForwardFrame(addressByte, 50), {
+      target: { kind: 'broadcast' },
+      type: 'dapc',
+      value: 50,
+    });
+  }
+  for (const addressByte of [0xfd, 0xff]) {
+    assert.deepEqual(decodeForwardFrame(addressByte, DaliOpcode.RecallMaxLevel), {
+      target: { kind: 'broadcast' },
+      type: 'command',
+      value: DaliOpcode.RecallMaxLevel,
+    });
+  }
+});
+
+test('decodeForwardFrame returns undefined for special/reserved address patterns', () => {
+  assert.equal(decodeForwardFrame(0xa5, 0x00), undefined); // INITIALISE
+  assert.equal(decodeForwardFrame(0xa1, 0x00), undefined); // TERMINATE area
+  assert.equal(decodeForwardFrame(0xc1, 0x00), undefined); // special commands
+});
+
+test('isLevelChangingFrame accepts DAPC and output-changing opcodes only', () => {
+  const short = (type: 'dapc' | 'command', value: number) => ({
+    target: { kind: 'short' as const, address: 1 },
+    type,
+    value,
+  });
+  assert.equal(isLevelChangingFrame(short('dapc', 200)), true);
+  assert.equal(isLevelChangingFrame(short('command', DaliOpcode.Off)), true);
+  assert.equal(isLevelChangingFrame(short('command', 0x1f)), true); // GO TO SCENE 15
+  assert.equal(isLevelChangingFrame(short('command', 0x20)), true); // RESET
+  assert.equal(isLevelChangingFrame(short('command', 0x60)), false); // ADD TO GROUP 0
+  assert.equal(isLevelChangingFrame(short('command', DaliOpcode.QueryActualLevel)), false);
 });

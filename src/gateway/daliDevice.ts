@@ -48,6 +48,13 @@ export interface DiscoveredDevice {
   address: number;
   deviceType: DaliDeviceType;
   levelRange: LevelRange;
+  /**
+   * Group membership bitmask (bit N = member of group N), read once at
+   * discovery. Used by bus monitoring to fan group commands out to members;
+   * goes stale if membership is re-commissioned while running — the fallback
+   * poll covers that.
+   */
+  groups: number;
 }
 
 /** A discovered device plus its control handle — what an accessory is built from. */

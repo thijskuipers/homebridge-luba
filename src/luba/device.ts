@@ -15,6 +15,17 @@ import { LubaTransport } from './transport.js';
 const BUS_POWER_BIT = 0x80;
 const BUS_VOLTAGE_ERROR_BIT = 0x80;
 
+/**
+ * EventFilter bits (LUBA Protocol §2.4.1) — each set bit DEACTIVATES a class of
+ * EVENT MESSAGEs. Type-1 "answer to a sent frame" events have no filter bit and
+ * are always delivered, so filtering never breaks the query path.
+ */
+const EVENT_FILTER_ALL_OFF = 0x80;
+const EVENT_FILTER_SENT_OFF = 0x40; // own-TX "frame sent" events
+const EVENT_FILTER_RECEIVED_OFF = 0x20; // frames received from the bus
+const EVENT_FILTER_TICK_OFF = 0x08; // tick bytes in event data
+const EVENT_FILTER_LINE_OFF = 0x04; // line byte in event data
+
 export interface LubaSettings {
   mode: number;
   eventFilter: number;
@@ -55,6 +66,27 @@ export class LubaInterface {
       : current.hardware & ~BUS_POWER_BIT;
     const result = await this.writeSettings({ ...current, hardware });
     return (result.hardware & BUS_POWER_BIT) !== 0;
+  }
+
+  /**
+   * Configure the EventFilter for bus monitoring: enable events for DALI frames
+   * received from the bus (with tick + line bytes, which the event parsers'
+   * data layout assumes) and suppress events for our own transmitted frames, so
+   * the monitor never reacts to commands this plugin sent itself. Preserves the
+   * other settings. Returns true if the device's echo confirms received-frame
+   * events are enabled.
+   */
+  async enableBusMonitorEvents(): Promise<boolean> {
+    const current = await this.readSettings();
+    const eventFilter =
+      (current.eventFilter &
+        ~(EVENT_FILTER_ALL_OFF |
+          EVENT_FILTER_RECEIVED_OFF |
+          EVENT_FILTER_TICK_OFF |
+          EVENT_FILTER_LINE_OFF)) |
+      EVENT_FILTER_SENT_OFF;
+    const result = await this.writeSettings({ ...current, eventFilter });
+    return (result.eventFilter & (EVENT_FILTER_ALL_OFF | EVENT_FILTER_RECEIVED_OFF)) === 0;
   }
 
   /** True if the DALI line currently reports a bus voltage error (no power). */

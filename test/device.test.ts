@@ -50,6 +50,35 @@ test('setBusPower(false) clears the power bit', async () => {
   assert.deepEqual(link.lastWrite().data, [0x00, 0x00, 0x00]);
 });
 
+test('enableBusMonitorEvents enables RX events and suppresses own-TX events', async () => {
+  const { link, iface } = makeInterface();
+  link.responder = (frame) => {
+    if (frame.data.length === 0) {
+      // current filter: everything deactivated, mode/hardware non-zero
+      link.emit(encode(LubaCommand.AnswerReadWriteSettings, [0x05, 0xbf, 0x80]));
+    } else {
+      link.emit(encode(LubaCommand.AnswerReadWriteSettings, frame.data));
+    }
+  };
+  const enabled = await iface.enableBusMonitorEvents();
+  assert.equal(enabled, true);
+  // 0xbf with all-off/received/tick/line bits cleared and sent-off set -> 0x53
+  assert.deepEqual(link.lastWrite().data, [0x05, 0x53, 0x80]);
+});
+
+test('enableBusMonitorEvents reports false when the device does not confirm', async () => {
+  const { link, iface } = makeInterface();
+  link.responder = (frame) => {
+    if (frame.data.length === 0) {
+      link.emit(encode(LubaCommand.AnswerReadWriteSettings, [0x00, 0x00, 0x00]));
+    } else {
+      // device refuses: echoes received-frame events still deactivated
+      link.emit(encode(LubaCommand.AnswerReadWriteSettings, [frame.data[0], 0x20, frame.data[2]]));
+    }
+  };
+  assert.equal(await iface.enableBusMonitorEvents(), false);
+});
+
 test('hasBusVoltageError reads status bit 7', async () => {
   const { link, iface } = makeInterface();
   // status byte (index 5) = 0x80 -> bus voltage error

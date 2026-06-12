@@ -14,7 +14,9 @@ import { LubaTransport } from './luba/transport.js';
 import { LubaInterface } from './luba/device.js';
 import { DaliGateway } from './gateway/daliGateway.js';
 import { DiscoveredDevice } from './gateway/daliDevice.js';
+import { BusMonitor } from './gateway/busMonitor.js';
 import { createAccessory, TypeOverride } from './accessories/accessoryFactory.js';
+import { LubaAccessory } from './accessories/lubaAccessory.js';
 import { resolveOnOffBehavior } from './accessories/onOffBehavior.js';
 import { DaliDeviceType, MAX_SHORT_ADDRESS, MIN_SHORT_ADDRESS } from './dali/commands.js';
 
@@ -35,11 +37,17 @@ interface LubaPlatformConfig extends PlatformConfig {
   defaultOffMode?: string;
   defaultOnMode?: string;
   defaultOnLevel?: number;
+  busMonitor?: boolean;
+  pollIntervalSeconds?: number;
   devices?: DeviceConfig[];
 }
 
 /** Time for the DALI bus to power up control gear after enabling power (ms). */
 const BUS_POWERUP_DELAY_MS = 2500;
+
+/** Default fallback poll period (s) for catching missed external changes. */
+const DEFAULT_POLL_INTERVAL_SECONDS = 60;
+const MS_PER_SECOND = 1000;
 
 interface DeviceContext {
   address: number;
@@ -159,6 +167,28 @@ export class LubaPlatform implements DynamicPlatformPlugin {
       this.log.debug('Could not read DALI line status:', err instanceof Error ? err.message : err);
     }
 
+    // Watch the bus for other controllers' commands unless disabled. Configure
+    // the device's event filter so it reports received frames (and not our own
+    // transmissions) before any monitoring starts.
+    const watchBus = this.config.busMonitor !== false;
+    if (watchBus) {
+      try {
+        const enabled = await iface.enableBusMonitorEvents();
+        if (!enabled) {
+          this.log.warn(
+            'Could not enable DALI bus event reporting — changes made by other ' +
+              'controllers will not be detected (the fallback poll still applies).',
+          );
+        }
+      } catch (err) {
+        this.log.warn(
+          'Failed to configure DALI bus event reporting — changes made by other controllers ' +
+            'will not be detected (the fallback poll still applies):',
+          err instanceof Error ? err.message : err,
+        );
+      }
+    }
+
     let devices: DiscoveredDevice[];
     try {
       devices = await gateway.discover();
@@ -171,14 +201,31 @@ export class LubaPlatform implements DynamicPlatformPlugin {
         `[${devices.map((d) => `${d.address}:DT${d.deviceType}`).join(', ')}]`,
     );
 
-    this.syncAccessories(devices, gateway);
+    const accessoriesByAddress = this.syncAccessories(devices, gateway);
+
+    const pollIntervalMs =
+      (this.config.pollIntervalSeconds ?? DEFAULT_POLL_INTERVAL_SECONDS) * MS_PER_SECOND;
+    if (watchBus || pollIntervalMs > 0) {
+      const monitor = new BusMonitor(transport, gateway, devices, (msg) => this.log.debug(msg), {
+        watchBus,
+        pollIntervalMs,
+      });
+      monitor.onLevel((address, level) => {
+        accessoriesByAddress.get(address)?.updateFromBus(level);
+      });
+      monitor.start();
+    }
   }
 
-  private syncAccessories(devices: DiscoveredDevice[], gateway: DaliGateway): void {
+  private syncAccessories(
+    devices: DiscoveredDevice[],
+    gateway: DaliGateway,
+  ): Map<number, LubaAccessory> {
     const overrides = this.overridesByAddress();
     const activeUuids = new Set<string>();
+    const byAddress = new Map<number, LubaAccessory>();
 
-    for (const { address, deviceType, levelRange } of devices) {
+    for (const { address, deviceType, levelRange, groups } of devices) {
       if (address < MIN_SHORT_ADDRESS || address > MAX_SHORT_ADDRESS) {
         continue;
       }
@@ -206,7 +253,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
         this.log.info(`Added DALI Device ${address} ("${displayName}")`);
       }
 
-      const device = { address, deviceType, levelRange, control: gateway.getControl(address) };
+      const device = { address, deviceType, levelRange, groups, control: gateway.getControl(address) };
       const behavior = resolveOnOffBehavior(
         {
           offMode: this.config.defaultOffMode,
@@ -215,7 +262,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
         },
         override,
       );
-      createAccessory(this, accessory, device, behavior, override?.type);
+      byAddress.set(address, createAccessory(this, accessory, device, behavior, override?.type));
     }
 
     // Prune cached accessories that are no longer present on the bus.
@@ -226,5 +273,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
         this.accessories.delete(uuid);
       }
     }
+
+    return byAddress;
   }
 }

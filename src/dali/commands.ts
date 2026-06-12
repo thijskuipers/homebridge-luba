@@ -13,7 +13,18 @@ export enum DaliOpcode {
   QueryDeviceType = 0x99,
   QueryMinLevel = 0x9a,
   QueryMaxLevel = 0x9b,
+  QueryGroups0To7 = 0xc0,
+  QueryGroups8To15 = 0xc1,
 }
+
+/**
+ * Highest opcode that changes a device's light output (IEC 62386-102 command
+ * table): 0x00-0x1f are OFF, UP/DOWN, STEP*, RECALL MAX/MIN, GO TO LAST ACTIVE
+ * LEVEL and GO TO SCENE 0-15; 0x20 is RESET. Everything above is configuration
+ * or queries. Used by bus monitoring to decide whether an observed command
+ * warrants re-reading the actual level.
+ */
+export const MAX_LEVEL_AFFECTING_OPCODE = 0x20;
 
 /**
  * DALI control-gear device types (IEC 62386 part 2xx). Only the ones this plugin
@@ -34,6 +45,10 @@ export enum DaliDeviceType {
 /** Lowest / highest valid DALI short address. */
 export const MIN_SHORT_ADDRESS = 0;
 export const MAX_SHORT_ADDRESS = 63;
+
+/** Lowest / highest valid DALI group address. */
+export const MIN_GROUP_ADDRESS = 0;
+export const MAX_GROUP_ADDRESS = 15;
 
 /** DALI arc power level range carried in a DAPC frame. */
 export const MIN_LEVEL = 0;

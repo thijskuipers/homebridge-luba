@@ -19,6 +19,13 @@ export abstract class LubaAccessory {
   /** Subclass composition entry point — wire up HAP services/characteristics. */
   protected abstract configureDevice(): void;
 
+  /**
+   * Called when bus monitoring observed this device at a new raw DALI level
+   * (0-254), e.g. after another controller changed it. Subclasses override to
+   * push the change into HomeKit; the default ignores it.
+   */
+  updateFromBus(_level: number): void {}
+
   /** Populate the AccessoryInformation service. */
   protected configureInfo(model: string): void {
     const { Service, Characteristic } = this.platform;
