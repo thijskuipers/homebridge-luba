@@ -93,7 +93,22 @@ Configure via the Homebridge UI, or add a platform block to `config.json`:
 | `defaultOffMode`   | How HomeKit "off" is sent to all devices: `off` (DALI OFF, default) or `level0`. See below. |
 | `defaultOnMode`    | How HomeKit "on" is sent to all devices: `lastActiveLevel` (default), `recallMax`, `recallMin`, `level`, or `onAndStepUp`. See below. |
 | `defaultOnLevel`   | Brightness percent (1–100) used when the on mode is `level`. Defaults to `100`. |
-| `devices`          | Optional per-address overrides: `name`, `type`, `exclude`, `offMode`, `onMode`, `onLevel`. |
+| `devices`          | Optional per-address overrides — see [Device overrides](#device-overrides). |
+
+### Device overrides
+
+Discovered addresses not listed under `devices` use default names and
+auto-detected types. Each entry supports:
+
+| Option    | Description |
+|-----------|-------------|
+| `address` | **Required.** The DALI short address (0–63) this entry applies to. |
+| `name`    | HomeKit accessory name. Defaults to `DALI Device <address>`. |
+| `type`    | `auto` (default, use the DALI device type reported by the device), `light` (dimmable Lightbulb) or `switch` (relay). Override only if a device misreports its type. |
+| `offMode` | Per-device off command: `default` (use `defaultOffMode`), `off`, or `level0`. See below. |
+| `onMode`  | Per-device on command: `default` (use `defaultOnMode`), `lastActiveLevel`, `recallMax`, `recallMin`, `level`, or `onAndStepUp`. See below. |
+| `onLevel` | Brightness percent (1–100) used when this device's on mode is `level`. Falls back to `defaultOnLevel`. |
+| `exclude` | Set `true` to hide this address from HomeKit entirely. |
 
 ### On/Off command variants
 
