@@ -4,17 +4,20 @@ A [Homebridge](https://homebridge.io) plugin that controls DALI lights through a
 **Lunatone DALI-2 USB** device using Lunatone's **LUBA** serial protocol, exposing
 each light to Apple HomeKit.
 
-## Features (v1)
+## Features
 
 - On / Off and Brightness for individual DALI control gear.
 - Automatic discovery of commissioned short addresses (0–63).
+- **Live bus monitoring:** changes made by other DALI controllers (wall dimmers,
+  scene panels) appear in HomeKit within a couple of seconds, with a slow
+  fallback poll as a safety net.
 - Per-address name overrides and exclusions.
 - Serial port auto-detection with manual override.
 
 > **Prerequisite:** your DALI devices must already be **commissioned** (short
 > addresses assigned) using the Lunatone DALI Cockpit. This plugin does not
-> perform addressing/commissioning. Groups, colour/tunable white (DT8), and live
-> bus monitoring are not part of v1.
+> perform addressing/commissioning. DALI groups as HomeKit accessories and
+> colour/tunable white (DT8) are not supported yet.
 
 ## Installation
 
@@ -66,6 +69,8 @@ Configure via the Homebridge UI, or add a platform block to `config.json`:
       "port": "/dev/ttyACM0",
       "baudRate": 38400,
       "internalBusPower": false,
+      "busMonitor": true,
+      "pollIntervalSeconds": 60,
       "defaultOffMode": "off",
       "defaultOnMode": "lastActiveLevel",
       "devices": [
@@ -83,6 +88,8 @@ Configure via the Homebridge UI, or add a platform block to `config.json`:
 | `port`             | Serial port path (e.g. `/dev/ttyACM0`, `COM3`). Leave blank to auto-detect. |
 | `baudRate`         | Defaults to `38400` (the DALI-2 USB rate). |
 | `internalBusPower` | Enable the DALI-2 USB's built-in 30 mA bus power supply at startup. See below. |
+| `busMonitor`       | Watch the bus for commands from other DALI controllers and update HomeKit. Defaults to `true`. See below. |
+| `pollIntervalSeconds` | Safety-net re-query of every device's level (default `60`; `0` disables polling). |
 | `defaultOffMode`   | How HomeKit "off" is sent to all devices: `off` (DALI OFF, default) or `level0`. See below. |
 | `defaultOnMode`    | How HomeKit "on" is sent to all devices: `lastActiveLevel` (default), `recallMax`, `recallMin`, `level`, or `onAndStepUp`. See below. |
 | `defaultOnLevel`   | Brightness percent (1–100) used when the on mode is `level`. Defaults to `100`. |
@@ -111,6 +118,23 @@ wins).
 | `recallMin`       | RECALL MIN LEVEL | Always turn on at the device's minimum. |
 | `level`           | Set level (DAPC) | Turn on at a fixed brightness (`onLevel`/`defaultOnLevel`, in HomeKit percent); fades with the driver's fade time. |
 | `onAndStepUp`     | ON AND STEP UP | Turn on at minimum plus one step — works on drivers that ignore `lastActiveLevel`. |
+
+### Reacting to other DALI controllers
+
+DALI is multi-master: wall dimmers, scene panels or other gateways on the same
+bus can change a light without HomeKit knowing. With `busMonitor` enabled
+(the default), the plugin listens to the bus and, when it sees a command that
+changes light output, re-reads the affected device's actual level and updates
+HomeKit — typically within a couple of seconds, with follow-up reads while a
+fade is still running. Group and broadcast commands are handled too (each
+device's group membership is read at discovery).
+
+The plugin's own commands are filtered out at the interface, so HomeKit actions
+don't trigger redundant reads.
+
+As a safety net, every device is also re-read periodically
+(`pollIntervalSeconds`, default every 60 s) in case an event was missed. Set it
+to `0` to disable polling, or set `busMonitor: false` to rely on polling alone.
 
 ### DALI bus power
 
@@ -141,8 +165,9 @@ platform / accessory  →  DaliGateway  →  { dali/codec, luba/transport }  →
 - `luba/link` — raw serial bytes (`SerialLink` interface; node-serialport impl).
 - `luba/frame` — pure LUBA frame (de)serialization (`'Y'` guard + XOR checksum).
 - `luba/transport` — sends frames, parses the RX stream, correlates query responses.
-- `dali/codec` — pure DALI 16-bit frame encoding (DAPC / command).
-- `gateway` — joins DALI ops to LUBA transport; owns discovery; emits `Light` handles.
+- `dali/codec` — pure DALI 16-bit frame encoding and decoding (DAPC / command).
+- `gateway` — joins DALI ops to LUBA transport; owns discovery, per-device control
+  handles, and the bus monitor that follows other controllers' changes.
 
 ## Development
 
@@ -159,6 +184,8 @@ To probe a real device without Homebridge:
 npx tsx scripts/probe.ts /dev/ttyACM0
 # add --enable-bus-power if the bus has no external power supply:
 npx tsx scripts/probe.ts /dev/ttyACM0 --enable-bus-power
+# watch and decode DALI frames sent by other controllers on the bus:
+npx tsx scripts/probe.ts /dev/ttyACM0 --monitor
 ```
 
 ## License
