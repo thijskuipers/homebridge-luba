@@ -19,6 +19,7 @@ import { autodetectPort, SerialPortLink } from '../src/luba/link.js';
 import { LubaTransport } from '../src/luba/transport.js';
 import { LubaInterface } from '../src/luba/device.js';
 import { DaliGateway } from '../src/gateway/daliGateway.js';
+import { formatDeviceTypes } from '../src/gateway/daliDevice.js';
 import { parseReceivedDaliFrame } from '../src/gateway/eventMessage.js';
 import { decodeForwardFrame, isLevelChangingFrame } from '../src/dali/codec.js';
 
@@ -64,13 +65,13 @@ async function main(): Promise<void> {
   const devices = await gateway.discover();
   console.log(
     `Found ${devices.length} device(s): ` +
-      `[${devices.map((d) => `${d.address}:DT${d.deviceType}`).join(', ')}]`,
+      `[${devices.map((d) => `${d.address}:${formatDeviceTypes(d.deviceTypes)}`).join(', ')}]`,
   );
 
-  for (const { address, deviceType, levelRange } of devices) {
+  for (const { address, deviceTypes, levelRange } of devices) {
     const level = await gateway.queryLevel(address);
     console.log(
-      `  addr ${address}: type=DT${deviceType}, ` +
+      `  addr ${address}: type=${formatDeviceTypes(deviceTypes)}, ` +
         `range=${levelRange.min}-${levelRange.max}, level=${level ?? 'unknown'}`,
     );
   }

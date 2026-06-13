@@ -13,7 +13,7 @@ import { answerEvent, decodeOne, FakeLink, receivedFrameEvent } from './fakeLink
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function device(address: number, groups = 0): DiscoveredDevice {
-  return { address, deviceType: DaliDeviceType.Led, levelRange: { min: 1, max: 254 }, groups };
+  return { address, deviceTypes: [DaliDeviceType.Led], levelRange: { min: 1, max: 254 }, groups };
 }
 
 /** Tight timings so tests stay fast; settle disabled unless a test needs it. */

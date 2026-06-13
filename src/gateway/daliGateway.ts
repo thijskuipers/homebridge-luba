@@ -11,8 +11,11 @@ import {
   DaliDeviceType,
   DaliOpcode,
   LEVEL_MASK,
+  MAX_DEVICE_TYPE_QUERIES,
   MAX_SHORT_ADDRESS,
   MIN_SHORT_ADDRESS,
+  MULTIPLE_DEVICE_TYPES,
+  NO_MORE_DEVICE_TYPES,
 } from '../dali/commands.js';
 import { DaliControl, DiscoveredDevice, LevelRange } from './daliDevice.js';
 import { DaliAnswer, isDaliAnswer, parseDaliAnswer } from './eventMessage.js';
@@ -88,16 +91,42 @@ export class DaliGateway {
     }
   }
 
-  /** Query a device's DALI device type. Unknown / no answer -> DaliDeviceType.Unknown. */
-  async queryDeviceType(address: number): Promise<DaliDeviceType> {
-    try {
-      const answer = await this.queryCommand(address, DaliOpcode.QueryDeviceType);
-      if (answer.kind === 'value' && answer.value !== undefined && answer.value !== LEVEL_MASK) {
-        return answer.value as DaliDeviceType;
+  /**
+   * Query all DALI device types a device implements. A single-type device answers
+   * QUERY DEVICE TYPE with its type; a multi-type device answers
+   * {@link MULTIPLE_DEVICE_TYPES} and the set is enumerated via QUERY NEXT DEVICE
+   * TYPE until {@link NO_MORE_DEVICE_TYPES}. No answer / no device type -> `[]`.
+   */
+  async queryDeviceTypes(address: number): Promise<DaliDeviceType[]> {
+    const first = await this.queryDeviceTypeValue(address, DaliOpcode.QueryDeviceType);
+    if (first === undefined || first === NO_MORE_DEVICE_TYPES) {
+      return [];
+    }
+    if (first !== MULTIPLE_DEVICE_TYPES) {
+      return [first as DaliDeviceType];
+    }
+
+    const types: DaliDeviceType[] = [];
+    for (let i = 0; i < MAX_DEVICE_TYPE_QUERIES; i++) {
+      const next = await this.queryDeviceTypeValue(address, DaliOpcode.QueryNextDeviceType);
+      if (next === undefined || next === NO_MORE_DEVICE_TYPES) {
+        break;
       }
-      return DaliDeviceType.Unknown;
+      types.push(next as DaliDeviceType);
+    }
+    return types;
+  }
+
+  /** One device-type query: returns the raw answer value, or undefined on no answer. */
+  private async queryDeviceTypeValue(
+    address: number,
+    opcode: DaliOpcode,
+  ): Promise<number | undefined> {
+    try {
+      const answer = await this.queryCommand(address, opcode);
+      return answer.kind === 'value' ? answer.value : undefined;
     } catch {
-      return DaliDeviceType.Unknown;
+      return undefined;
     }
   }
 
@@ -154,13 +183,16 @@ export class DaliGateway {
         continue; // No answer within the timeout -> address is not populated.
       }
 
-      const deviceType = await this.queryDeviceType(address);
-      const levelRange =
-        deviceType === DaliDeviceType.Switching
-          ? { ...DEFAULT_LEVEL_RANGE }
-          : { min: await this.queryMinLevel(address), max: await this.queryMaxLevel(address) };
+      const deviceTypes = await this.queryDeviceTypes(address);
+      // Skip MIN/MAX only for purely switching gear (no dimmable type); a hybrid or
+      // an unknown/empty result still gets a real level range.
+      const purelySwitching =
+        deviceTypes.length > 0 && deviceTypes.every((t) => t === DaliDeviceType.Switching);
+      const levelRange = purelySwitching
+        ? { ...DEFAULT_LEVEL_RANGE }
+        : { min: await this.queryMinLevel(address), max: await this.queryMaxLevel(address) };
       const groups = await this.queryGroups(address);
-      devices.push({ address, deviceType, levelRange, groups });
+      devices.push({ address, deviceTypes, levelRange, groups });
     }
     return devices;
   }

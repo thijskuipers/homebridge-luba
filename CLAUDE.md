@@ -110,6 +110,13 @@ gate it. The goal is standards-compliance, not shipping early.
 `reference/` (Lunatone PDFs + the Python LUBADevKit, the protocol blueprint) is kept
 locally but git-ignored — do not rely on it being in the published repo.
 
+For **raw DALI semantics** (IEC 62386 opcodes, query response/sentinel values), the
+best cross-check is **python-dali** (https://github.com/sde1000/python-dali) — a
+high-quality, transport-independent open-source DALI implementation. It's how the
+`QUERY NEXT DEVICE TYPE = 0xa7` opcode and the `0xff`="multiple" / `0xfe`="none/end"
+device-type sentinels were verified. Not LUBA-specific (no serial framing), so use it
+for command/opcode/semantics questions, not transport.
+
 For **future feature ideas** beyond v1, mine the npm package `@lunatone/node-red-dali`
 (Node-RED nodes for Lunatone DALI) for what capabilities exist and how they're
 modelled. Caveat: it uses the Lunatone **IoT gateway web API (HTTP/WebSocket)**, not
