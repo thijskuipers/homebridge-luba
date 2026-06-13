@@ -122,3 +122,14 @@ For **future feature ideas** beyond v1, mine the npm package `@lunatone/node-red
 modelled. Caveat: it uses the Lunatone **IoT gateway web API (HTTP/WebSocket)**, not
 USB serial LUBA — port the *features*, not the transport. Our equivalents are built
 on LUBA DALI frames/macros.
+
+For **Homebridge plugin patterns / standards** (dynamic platform structure, child
+bridges, config schema, accessory lifecycle, Homebridge-Verified conventions), study
+two exemplary plugins — fetch them on demand, don't vendor them:
+- **homebridge-unifi-protect** (https://github.com/hjdhjd/homebridge-unifi-protect) —
+  a polished, Verified dynamic platform plugin; good reference for accessory
+  reconciliation, feature-option config, and robust fail-soft event handling.
+- **homebridge-mqttthing** (https://github.com/arachnetech/homebridge-mqttthing) —
+  a highly generic accessory plugin spanning many HAP service types; good reference
+  for mapping diverse device types onto HAP services and a flexible config schema
+  (relevant when we add DT7 Switch / DT8 colour accessories).
