@@ -69,16 +69,34 @@ test('queryLevel returns undefined when the device does not answer', async () =>
   assert.equal(await gateway.queryLevel(5), undefined);
 });
 
-test('queryDeviceType maps the answered value to the enum', async () => {
+test('queryDeviceTypes returns a single-element set for a single-type device', async () => {
   const { link, gateway } = makeGateway();
   link.responder = () => link.emit(answerEvent(DaliDeviceType.Colour));
-  assert.equal(await gateway.queryDeviceType(5), DaliDeviceType.Colour);
+  assert.deepEqual(await gateway.queryDeviceTypes(5), [DaliDeviceType.Colour]);
 });
 
-test('queryDeviceType returns Unknown on no answer', async () => {
+test('queryDeviceTypes returns an empty set on no answer', async () => {
   const { link, gateway } = makeGateway();
   link.responder = () => link.emit(noAnswerEvent());
-  assert.equal(await gateway.queryDeviceType(5), DaliDeviceType.Unknown);
+  assert.deepEqual(await gateway.queryDeviceTypes(5), []);
+});
+
+test('queryDeviceTypes enumerates a multi-type device, ending on 0xfe (not 0xff)', async () => {
+  const { link, gateway } = makeGateway();
+  // 0xff = "more than one"; then QUERY NEXT DEVICE TYPE answers 6, 50, 0xfe (end).
+  // Mirrors a real hardware trace (DT6/DT50/... terminated by 0xfe).
+  const nextAnswers = [6, 50, 0xfe];
+  link.responder = (frame) => {
+    const opcode = frame.data[3];
+    if (opcode === DaliOpcode.QueryDeviceType) {
+      return link.emit(answerEvent(0xff));
+    }
+    if (opcode === DaliOpcode.QueryNextDeviceType) {
+      return link.emit(answerEvent(nextAnswers.shift() ?? 0xfe));
+    }
+    return link.emit(noAnswerEvent());
+  };
+  assert.deepEqual(await gateway.queryDeviceTypes(5), [6, 50]);
 });
 
 test('queryMinLevel / queryMaxLevel resolve with the answered value', async () => {
@@ -119,7 +137,7 @@ test('discover returns present devices with type, level range and groups', async
     }
   };
   const found = await gateway.discover();
-  const expected = { deviceType: DaliDeviceType.Led, levelRange: { min: 85, max: 254 }, groups: 0x0104 };
+  const expected = { deviceTypes: [DaliDeviceType.Led], levelRange: { min: 85, max: 254 }, groups: 0x0104 };
   assert.deepEqual(found, [
     { address: 3, ...expected },
     { address: 7, ...expected },
@@ -158,7 +176,7 @@ test('discover skips MIN/MAX queries for switching gear', async () => {
   };
   const found = await gateway.discover();
   assert.deepEqual(found, [
-    { address: 2, deviceType: DaliDeviceType.Switching, levelRange: { min: 1, max: 254 }, groups: 0 },
+    { address: 2, deviceTypes: [DaliDeviceType.Switching], levelRange: { min: 1, max: 254 }, groups: 0 },
   ]);
   assert.ok(!opcodes.includes(DaliOpcode.QueryMinLevel));
   assert.ok(!opcodes.includes(DaliOpcode.QueryMaxLevel));

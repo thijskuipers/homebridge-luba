@@ -13,7 +13,7 @@ import { autodetectPort, DEFAULT_BAUD_RATE, openWithRetry, SerialPortLink } from
 import { LubaTransport } from './luba/transport.js';
 import { LubaInterface } from './luba/device.js';
 import { DaliGateway } from './gateway/daliGateway.js';
-import { DiscoveredDevice } from './gateway/daliDevice.js';
+import { DiscoveredDevice, formatDeviceTypes } from './gateway/daliDevice.js';
 import { BusMonitor } from './gateway/busMonitor.js';
 import { createAccessory, TypeOverride } from './accessories/accessoryFactory.js';
 import { LubaAccessory } from './accessories/lubaAccessory.js';
@@ -51,7 +51,7 @@ const MS_PER_SECOND = 1000;
 
 interface DeviceContext {
   address: number;
-  deviceType: DaliDeviceType;
+  deviceTypes: DaliDeviceType[];
   displayName: string;
 }
 
@@ -198,7 +198,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
     }
     this.log.info(
       `Discovered ${devices.length} DALI device(s): ` +
-        `[${devices.map((d) => `${d.address}:DT${d.deviceType}`).join(', ')}]`,
+        `[${devices.map((d) => `${d.address}:${formatDeviceTypes(d.deviceTypes)}`).join(', ')}]`,
     );
 
     const accessoriesByAddress = this.syncAccessories(devices, gateway);
@@ -225,7 +225,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
     const activeUuids = new Set<string>();
     const byAddress = new Map<number, LubaAccessory>();
 
-    for (const { address, deviceType, levelRange, groups } of devices) {
+    for (const { address, deviceTypes, levelRange, groups } of devices) {
       if (address < MIN_SHORT_ADDRESS || address > MAX_SHORT_ADDRESS) {
         continue;
       }
@@ -238,7 +238,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
       const uuid = this.api.hap.uuid.generate(`${PLUGIN_NAME}:dali:${address}`);
       activeUuids.add(uuid);
       const displayName = override?.name ?? `DALI Device ${address}`;
-      const context: DeviceContext = { address, deviceType, displayName };
+      const context: DeviceContext = { address, deviceTypes, displayName };
 
       let accessory = this.accessories.get(uuid);
       if (accessory) {
@@ -253,7 +253,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
         this.log.info(`Added DALI Device ${address} ("${displayName}")`);
       }
 
-      const device = { address, deviceType, levelRange, groups, control: gateway.getControl(address) };
+      const device = { address, deviceTypes, levelRange, groups, control: gateway.getControl(address) };
       const behavior = resolveOnOffBehavior(
         {
           offMode: this.config.defaultOffMode,

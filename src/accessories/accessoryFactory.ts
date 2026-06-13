@@ -21,9 +21,24 @@ export enum AccessoryKind {
 /** Per-address config override for the auto-detected device type. */
 export type TypeOverride = 'auto' | 'light' | 'switch';
 
-/** Pure mapping: DALI device type (+ optional config override) -> accessory kind. */
+/**
+ * Pick the device type a multi-type gear is presented as in HomeKit. Purely
+ * switching gear (DT7 only) stays a switch; otherwise the first dimmable type
+ * wins (DT0/DT6/DT8). Empty / unknown -> {@link DaliDeviceType.Unknown}.
+ */
+export function primaryDeviceType(deviceTypes: DaliDeviceType[]): DaliDeviceType {
+  if (deviceTypes.length === 0) {
+    return DaliDeviceType.Unknown;
+  }
+  if (deviceTypes.every((t) => t === DaliDeviceType.Switching)) {
+    return DaliDeviceType.Switching;
+  }
+  return deviceTypes.find((t) => t !== DaliDeviceType.Switching) ?? DaliDeviceType.Unknown;
+}
+
+/** Pure mapping: DALI device types (+ optional config override) -> accessory kind. */
 export function accessoryKindForDevice(
-  deviceType: DaliDeviceType,
+  deviceTypes: DaliDeviceType[],
   override?: TypeOverride,
 ): AccessoryKind {
   if (override === 'light') {
@@ -32,7 +47,7 @@ export function accessoryKindForDevice(
   if (override === 'switch') {
     return AccessoryKind.Switch;
   }
-  switch (deviceType) {
+  switch (primaryDeviceType(deviceTypes)) {
     case DaliDeviceType.Switching:
       return AccessoryKind.Switch;
     default:
@@ -48,7 +63,7 @@ export function createAccessory(
   behavior: OnOffBehavior,
   override?: TypeOverride,
 ): LubaAccessory {
-  const kind = accessoryKindForDevice(device.deviceType, override);
+  const kind = accessoryKindForDevice(device.deviceTypes, override);
   switch (kind) {
     case AccessoryKind.Switch:
       // Extension point: a dedicated LubaSwitchAccessory (HAP Service.Switch, On

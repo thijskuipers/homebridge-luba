@@ -11,8 +11,9 @@ export enum DaliOpcode {
   QueryActualLevel = 0xa0,
   QueryControlGearPresent = 0x91,
   QueryDeviceType = 0x99,
-  QueryMinLevel = 0x9a,
-  QueryMaxLevel = 0x9b,
+  QueryNextDeviceType = 0xa7,
+  QueryMaxLevel = 0xa1,
+  QueryMinLevel = 0xa2,
   QueryGroups0To7 = 0xc0,
   QueryGroups8To15 = 0xc1,
 }
@@ -28,11 +29,13 @@ export const MAX_LEVEL_AFFECTING_OPCODE = 0x20;
 
 /**
  * DALI control-gear device types (IEC 62386 part 2xx). Only the ones this plugin
- * distinguishes are listed; everything else is treated as {@link DaliDeviceType.Unknown}.
+ * distinguishes are listed; everything else is carried through as its raw number
+ * (a {@link DaliDeviceType} value with no named member) or {@link DaliDeviceType.Unknown}.
  *
- * Note: a device that implements more than one device type answers QUERY DEVICE
- * TYPE with 0xff ("more than one") and must be enumerated via QUERY NEXT DEVICE
- * TYPE — deferred. Both that 0xff response and a no-answer map to `Unknown`.
+ * A device that implements more than one device type answers QUERY DEVICE TYPE
+ * with {@link MULTIPLE_DEVICE_TYPES} (0xff); the full set is then enumerated via
+ * QUERY NEXT DEVICE TYPE until {@link NO_MORE_DEVICE_TYPES} (0xfe). See
+ * `DaliGateway.queryDeviceTypes`.
  */
 export enum DaliDeviceType {
   Fluorescent = 0, // DT0
@@ -41,6 +44,26 @@ export enum DaliDeviceType {
   Colour = 8, // DT8
   Unknown = 0xff,
 }
+
+/**
+ * QUERY DEVICE TYPE answer signalling the gear implements more than one device
+ * type, which must be enumerated with QUERY NEXT DEVICE TYPE (IEC 62386-102).
+ */
+export const MULTIPLE_DEVICE_TYPES = 0xff;
+
+/**
+ * QUERY NEXT DEVICE TYPE answer meaning "no more device types" (end of
+ * enumeration); also the QUERY DEVICE TYPE answer for "no device type at all".
+ * Distinct from {@link MULTIPLE_DEVICE_TYPES} — verified on hardware and in
+ * python-dali's QueryDeviceTypeResponse (254 = "none / end", 255 = "multiple").
+ */
+export const NO_MORE_DEVICE_TYPES = 0xfe;
+
+/**
+ * Safety bound on the QUERY NEXT DEVICE TYPE enumeration loop, so a device that
+ * never returns the terminator can't spin forever.
+ */
+export const MAX_DEVICE_TYPE_QUERIES = 16;
 
 /** Lowest / highest valid DALI short address. */
 export const MIN_SHORT_ADDRESS = 0;

@@ -46,7 +46,14 @@ export interface DaliControl {
 /** A discovered DALI device: its facts (no live control handle). */
 export interface DiscoveredDevice {
   address: number;
-  deviceType: DaliDeviceType;
+  /**
+   * Every DALI device type the gear implements, enumerated at discovery (a gear
+   * can implement more than one, e.g. DT6 + DT8). Single-element for a normal
+   * device; empty when the type is unknown / unanswered. The accessory layer
+   * dispatches on a primary type but the full set is kept so secondary
+   * capabilities (e.g. DT8 colour) can be exposed later.
+   */
+  deviceTypes: DaliDeviceType[];
   levelRange: LevelRange;
   /**
    * Group membership bitmask (bit N = member of group N), read once at
@@ -60,4 +67,9 @@ export interface DiscoveredDevice {
 /** A discovered device plus its control handle — what an accessory is built from. */
 export interface DaliDevice extends DiscoveredDevice {
   readonly control: DaliControl;
+}
+
+/** Render a device-type set for logs / the probe, e.g. `DT6+DT8` (empty -> `unknown`). */
+export function formatDeviceTypes(deviceTypes: DaliDeviceType[]): string {
+  return deviceTypes.length === 0 ? 'unknown' : deviceTypes.map((t) => `DT${t}`).join('+');
 }
