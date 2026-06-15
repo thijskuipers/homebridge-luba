@@ -207,6 +207,30 @@ test('getControl produces a handle that drives on/off and raw level', async () =
   assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x13, DaliOpcode.OnAndStepUp]);
 });
 
+test('getGroupControl drives a group via group-addressed frames', async () => {
+  const { link, gateway } = makeGateway();
+  const control = gateway.getGroupControl(2);
+  assert.equal(control.group, 2);
+  // group 2 command addr byte = 0x80 | (2<<1) | 1 = 0x85; DAPC = 0x84
+  await control.setOn(true);
+  assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x85, DaliOpcode.GoToLastActiveLevel]);
+
+  await control.setOn(false);
+  assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x85, DaliOpcode.Off]);
+
+  await control.setLevel(127);
+  assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x84, 127]);
+
+  await control.recallMaxLevel();
+  assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x85, DaliOpcode.RecallMaxLevel]);
+
+  await control.recallMinLevel();
+  assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x85, DaliOpcode.RecallMinLevel]);
+
+  await control.onAndStepUp();
+  assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x85, DaliOpcode.OnAndStepUp]);
+});
+
 test('isDaliAnswer matches only event-type-1 EVENT MESSAGEs', () => {
   assert.equal(isDaliAnswer({ command: LubaCommand.EventMessage, data: [0, 0, 0, 0x48] }), true);
   // wrong command

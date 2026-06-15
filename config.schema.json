@@ -78,6 +78,12 @@
           "functionBody": "return model.defaultOnMode === 'level';"
         }
       },
+      "hideGroupedMembers": {
+        "title": "Hide grouped member lights",
+        "type": "boolean",
+        "default": false,
+        "description": "When a DALI group is exposed, also hide its member lights so only the group tile appears in HomeKit. Off by default — members stay individually controllable alongside the group."
+      },
       "devices": {
         "title": "Device Overrides",
         "type": "array",
@@ -140,6 +146,67 @@
               "description": "Brightness percentage used when the On command is 'Fixed level'.",
               "condition": {
                 "functionBody": "return model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].onMode === 'level';"
+              }
+            },
+            "exclude": {
+              "title": "Exclude from HomeKit",
+              "type": "boolean",
+              "default": false
+            }
+          }
+        }
+      },
+      "groups": {
+        "title": "Group Overrides",
+        "type": "array",
+        "description": "Optional per-group overrides. Every populated DALI group (0–15) is exposed as a single light by default; list a group here to rename it, exclude it, or change its on/off command.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "group": {
+              "title": "DALI Group",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "required": true
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "offMode": {
+              "title": "Off Command",
+              "type": "string",
+              "default": "default",
+              "oneOf": [
+                { "title": "Use platform default", "enum": ["default"] },
+                { "title": "DALI OFF", "enum": ["off"] },
+                { "title": "Set level 0 (fades using the driver's fade time)", "enum": ["level0"] }
+              ],
+              "description": "Override the Default Off Command for this group."
+            },
+            "onMode": {
+              "title": "On Command",
+              "type": "string",
+              "default": "default",
+              "oneOf": [
+                { "title": "Use platform default", "enum": ["default"] },
+                { "title": "Go to last active level", "enum": ["lastActiveLevel"] },
+                { "title": "Recall max level", "enum": ["recallMax"] },
+                { "title": "Recall min level", "enum": ["recallMin"] },
+                { "title": "Fixed level (set 'On Level')", "enum": ["level"] },
+                { "title": "On and step up", "enum": ["onAndStepUp"] }
+              ],
+              "description": "Override the Default On Command for this group."
+            },
+            "onLevel": {
+              "title": "On Level (%)",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Brightness percentage used when the On command is 'Fixed level'.",
+              "condition": {
+                "functionBody": "return model.groups && model.groups[arrayIndices] && model.groups[arrayIndices].onMode === 'level';"
               }
             },
             "exclude": {

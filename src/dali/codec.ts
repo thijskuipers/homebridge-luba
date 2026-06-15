@@ -11,9 +11,11 @@
  * layer sends DALI data in big-endian order.
  */
 import {
+  MAX_GROUP_ADDRESS,
   MAX_LEVEL,
   MAX_LEVEL_AFFECTING_OPCODE,
   MAX_SHORT_ADDRESS,
+  MIN_GROUP_ADDRESS,
   MIN_LEVEL,
   MIN_SHORT_ADDRESS,
 } from './commands.js';
@@ -28,6 +30,13 @@ const SHORT_ADDRESS_SHIFT = 1;
 const FRAME_TYPE_LEVEL = 0x00; // DAPC: bit 0 = 0
 const FRAME_TYPE_COMMAND = 0x01; // command: bit 0 = 1
 const BYTE_MASK = 0xff;
+
+/**
+ * Group address byte: top three bits = 100, group number (0-15) in bits 4-1,
+ * bit 0 selects level vs command (same frame-type bit as short addresses).
+ */
+const GROUP_ADDRESS_PREFIX = 0x80; // 100xxxxx
+const GROUP_ADDRESS_MASK = 0x0f; // bits 4-1 after the frame-type shift
 
 function assertShortAddress(addr: number): void {
   if (!Number.isInteger(addr) || addr < MIN_SHORT_ADDRESS || addr > MAX_SHORT_ADDRESS) {
@@ -56,6 +65,33 @@ export function encodeCommand(shortAddress: number, opcode: number): Dali16BitFr
   ];
 }
 
+function assertGroupAddress(group: number): void {
+  if (!Number.isInteger(group) || group < MIN_GROUP_ADDRESS || group > MAX_GROUP_ADDRESS) {
+    throw new RangeError(`DALI group must be ${MIN_GROUP_ADDRESS}-${MAX_GROUP_ADDRESS}, got ${group}`);
+  }
+}
+
+/** Direct Arc Power Control addressed to a group (0-15): set every member to a level (0-254). */
+export function encodeGroupDapc(group: number, level: number): Dali16BitFrame {
+  assertGroupAddress(group);
+  if (!Number.isInteger(level) || level < MIN_LEVEL || level > MAX_LEVEL) {
+    throw new RangeError(`DALI level must be ${MIN_LEVEL}-${MAX_LEVEL}, got ${level}`);
+  }
+  return [
+    (GROUP_ADDRESS_PREFIX | (group << SHORT_ADDRESS_SHIFT) | FRAME_TYPE_LEVEL) & BYTE_MASK,
+    level & BYTE_MASK,
+  ];
+}
+
+/** A command (non-DAPC) frame addressed to a group (0-15). */
+export function encodeGroupCommand(group: number, opcode: number): Dali16BitFrame {
+  assertGroupAddress(group);
+  return [
+    (GROUP_ADDRESS_PREFIX | (group << SHORT_ADDRESS_SHIFT) | FRAME_TYPE_COMMAND) & BYTE_MASK,
+    opcode & BYTE_MASK,
+  ];
+}
+
 /** Who a decoded forward frame addresses. */
 export type DaliTarget =
   | { kind: 'short'; address: number }
@@ -78,8 +114,6 @@ export interface DecodedForwardFrame {
  */
 const SHORT_ADDRESS_FLAG_BIT = 0x80; // bit 7 = 0 -> short address
 const GROUP_PREFIX_MASK = 0xe0; // top three bits select group addressing
-const GROUP_PREFIX = 0x80; // 100xxxxx
-const GROUP_ADDRESS_MASK = 0x0f; // bits 4-1 after the frame-type shift
 const BROADCAST_MIN = 0xfc; // 1111110S (unaddressed) and 1111111S
 const FRAME_TYPE_BIT = 0x01;
 
@@ -99,7 +133,7 @@ export function decodeForwardFrame(
   if (addressByte >= BROADCAST_MIN) {
     return { target: { kind: 'broadcast' }, type, value };
   }
-  if ((addressByte & GROUP_PREFIX_MASK) === GROUP_PREFIX) {
+  if ((addressByte & GROUP_PREFIX_MASK) === GROUP_ADDRESS_PREFIX) {
     return {
       target: { kind: 'group', group: (addressByte >> SHORT_ADDRESS_SHIFT) & GROUP_ADDRESS_MASK },
       type,

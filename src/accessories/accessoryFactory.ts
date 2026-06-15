@@ -8,8 +8,10 @@ import type { PlatformAccessory } from 'homebridge';
 
 import { DaliDeviceType } from '../dali/commands.js';
 import { DaliDevice } from '../gateway/daliDevice.js';
+import { DaliGroup } from '../gateway/daliGroup.js';
 import { LubaPlatform } from '../platform.js';
 import { LubaAccessory } from './lubaAccessory.js';
+import { LubaGroupLightbulb } from './lubaGroupLightbulb.js';
 import { LubaLightbulbAccessory } from './lubaLightbulb.js';
 import { OnOffBehavior } from './onOffBehavior.js';
 
@@ -78,4 +80,14 @@ export function createAccessory(
     default:
       return new LubaLightbulbAccessory(platform, accessory, device, behavior);
   }
+}
+
+/** Build the group accessory for a populated DALI group (currently always a Lightbulb). */
+export function createGroupAccessory(
+  platform: LubaPlatform,
+  accessory: PlatformAccessory,
+  group: DaliGroup,
+  behavior: OnOffBehavior,
+): LubaGroupLightbulb {
+  return new LubaGroupLightbulb(platform, accessory, group, behavior);
 }

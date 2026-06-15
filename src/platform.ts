@@ -14,9 +14,11 @@ import { LubaTransport } from './luba/transport.js';
 import { LubaInterface } from './luba/device.js';
 import { DaliGateway } from './gateway/daliGateway.js';
 import { DiscoveredDevice, formatDeviceTypes } from './gateway/daliDevice.js';
+import { DaliGroup, groupLevelRange, populatedGroups } from './gateway/daliGroup.js';
 import { BusMonitor } from './gateway/busMonitor.js';
-import { createAccessory, TypeOverride } from './accessories/accessoryFactory.js';
+import { createAccessory, createGroupAccessory, TypeOverride } from './accessories/accessoryFactory.js';
 import { LubaAccessory } from './accessories/lubaAccessory.js';
+import { LubaGroupLightbulb } from './accessories/lubaGroupLightbulb.js';
 import { resolveOnOffBehavior } from './accessories/onOffBehavior.js';
 import { DaliDeviceType, MAX_SHORT_ADDRESS, MIN_SHORT_ADDRESS } from './dali/commands.js';
 
@@ -24,6 +26,15 @@ interface DeviceConfig {
   address: number;
   name?: string;
   type?: TypeOverride;
+  exclude?: boolean;
+  offMode?: string;
+  onMode?: string;
+  onLevel?: number;
+}
+
+interface GroupConfig {
+  group: number;
+  name?: string;
   exclude?: boolean;
   offMode?: string;
   onMode?: string;
@@ -39,7 +50,9 @@ interface LubaPlatformConfig extends PlatformConfig {
   defaultOnLevel?: number;
   busMonitor?: boolean;
   pollIntervalSeconds?: number;
+  hideGroupedMembers?: boolean;
   devices?: DeviceConfig[];
+  groups?: GroupConfig[];
 }
 
 /** Time for the DALI bus to power up control gear after enabling power (ms). */
@@ -53,6 +66,18 @@ interface DeviceContext {
   address: number;
   deviceTypes: DaliDeviceType[];
   displayName: string;
+}
+
+interface GroupContext {
+  group: number;
+  memberAddresses: number[];
+  displayName: string;
+}
+
+/** What the bus monitor routes level updates to: individual accessories and groups. */
+interface AccessoryRouting {
+  byAddress: Map<number, LubaAccessory>;
+  groupsByMember: Map<number, LubaGroupLightbulb[]>;
 }
 
 export class LubaPlatform implements DynamicPlatformPlugin {
@@ -94,6 +119,38 @@ export class LubaPlatform implements DynamicPlatformPlugin {
       }
     }
     return map;
+  }
+
+  private overridesByGroup(): Map<number, GroupConfig> {
+    const map = new Map<number, GroupConfig>();
+    for (const entry of this.config.groups ?? []) {
+      if (typeof entry.group === 'number') {
+        map.set(entry.group, entry);
+      }
+    }
+    return map;
+  }
+
+  /** Get-or-create the cached PlatformAccessory for a UUID and refresh its context. */
+  private acquireAccessory(
+    uuid: string,
+    displayName: string,
+    context: DeviceContext | GroupContext,
+    addedLog: string,
+  ): PlatformAccessory {
+    let accessory = this.accessories.get(uuid);
+    if (accessory) {
+      accessory.context = context;
+      accessory.displayName = displayName;
+      this.api.updatePlatformAccessories([accessory]);
+    } else {
+      accessory = new this.api.platformAccessory(displayName, uuid);
+      accessory.context = context;
+      this.accessories.set(uuid, accessory);
+      this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
+      this.log.info(addedLog);
+    }
+    return accessory;
   }
 
   private async start(): Promise<void> {
@@ -201,7 +258,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
         `[${devices.map((d) => `${d.address}:${formatDeviceTypes(d.deviceTypes)}`).join(', ')}]`,
     );
 
-    const accessoriesByAddress = this.syncAccessories(devices, gateway);
+    const routing = this.syncAccessories(devices, gateway);
 
     const pollIntervalMs =
       (this.config.pollIntervalSeconds ?? DEFAULT_POLL_INTERVAL_SECONDS) * MS_PER_SECOND;
@@ -211,18 +268,68 @@ export class LubaPlatform implements DynamicPlatformPlugin {
         pollIntervalMs,
       });
       monitor.onLevel((address, level) => {
-        accessoriesByAddress.get(address)?.updateFromBus(level);
+        routing.byAddress.get(address)?.updateFromBus(level);
+        for (const group of routing.groupsByMember.get(address) ?? []) {
+          group.updateMember(address, level);
+        }
       });
       monitor.start();
     }
   }
 
-  private syncAccessories(
+  private defaultOnOffConfig(): { offMode?: string; onMode?: string; onLevel?: number } {
+    return {
+      offMode: this.config.defaultOffMode,
+      onMode: this.config.defaultOnMode,
+      onLevel: this.config.defaultOnLevel,
+    };
+  }
+
+  private syncAccessories(devices: DiscoveredDevice[], gateway: DaliGateway): AccessoryRouting {
+    const activeUuids = new Set<string>();
+
+    // Resolve the exposed groups first, so members can be hidden if configured.
+    const groupOverrides = this.overridesByGroup();
+    const exposedGroups = [...populatedGroups(devices)]
+      .filter(([group]) => !groupOverrides.get(group)?.exclude)
+      .sort(([a], [b]) => a - b);
+    const hiddenMembers = new Set<number>();
+    if (this.config.hideGroupedMembers) {
+      for (const [, members] of exposedGroups) {
+        for (const address of members) {
+          hiddenMembers.add(address);
+        }
+      }
+    }
+
+    const byAddress = this.syncDeviceAccessories(devices, gateway, activeUuids, hiddenMembers);
+    const groupsByMember = this.syncGroupAccessories(
+      devices,
+      gateway,
+      activeUuids,
+      exposedGroups,
+      groupOverrides,
+    );
+
+    // Prune cached accessories (device or group) no longer present on the bus.
+    for (const [uuid, accessory] of this.accessories) {
+      if (!activeUuids.has(uuid)) {
+        this.log.info(`Removing stale accessory "${accessory.displayName}"`);
+        this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
+        this.accessories.delete(uuid);
+      }
+    }
+
+    return { byAddress, groupsByMember };
+  }
+
+  private syncDeviceAccessories(
     devices: DiscoveredDevice[],
     gateway: DaliGateway,
+    activeUuids: Set<string>,
+    hiddenMembers: Set<number>,
   ): Map<number, LubaAccessory> {
     const overrides = this.overridesByAddress();
-    const activeUuids = new Set<string>();
     const byAddress = new Map<number, LubaAccessory>();
 
     for (const { address, deviceTypes, levelRange, groups } of devices) {
@@ -234,46 +341,70 @@ export class LubaPlatform implements DynamicPlatformPlugin {
         this.log.info(`Skipping excluded DALI address ${address}`);
         continue;
       }
+      if (hiddenMembers.has(address)) {
+        this.log.debug(`Hiding DALI address ${address}: exposed via its group ("hideGroupedMembers")`);
+        continue;
+      }
 
       const uuid = this.api.hap.uuid.generate(`${PLUGIN_NAME}:dali:${address}`);
       activeUuids.add(uuid);
       const displayName = override?.name ?? `DALI Device ${address}`;
       const context: DeviceContext = { address, deviceTypes, displayName };
-
-      let accessory = this.accessories.get(uuid);
-      if (accessory) {
-        accessory.context = context;
-        accessory.displayName = displayName;
-        this.api.updatePlatformAccessories([accessory]);
-      } else {
-        accessory = new this.api.platformAccessory(displayName, uuid);
-        accessory.context = context;
-        this.accessories.set(uuid, accessory);
-        this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
-        this.log.info(`Added DALI Device ${address} ("${displayName}")`);
-      }
+      const accessory = this.acquireAccessory(
+        uuid,
+        displayName,
+        context,
+        `Added DALI Device ${address} ("${displayName}")`,
+      );
 
       const device = { address, deviceTypes, levelRange, groups, control: gateway.getControl(address) };
-      const behavior = resolveOnOffBehavior(
-        {
-          offMode: this.config.defaultOffMode,
-          onMode: this.config.defaultOnMode,
-          onLevel: this.config.defaultOnLevel,
-        },
-        override,
-      );
+      const behavior = resolveOnOffBehavior(this.defaultOnOffConfig(), override);
       byAddress.set(address, createAccessory(this, accessory, device, behavior, override?.type));
     }
 
-    // Prune cached accessories that are no longer present on the bus.
-    for (const [uuid, accessory] of this.accessories) {
-      if (!activeUuids.has(uuid)) {
-        this.log.info(`Removing stale accessory "${accessory.displayName}"`);
-        this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
-        this.accessories.delete(uuid);
+    return byAddress;
+  }
+
+  private syncGroupAccessories(
+    devices: DiscoveredDevice[],
+    gateway: DaliGateway,
+    activeUuids: Set<string>,
+    exposedGroups: [number, number[]][],
+    groupOverrides: Map<number, GroupConfig>,
+  ): Map<number, LubaGroupLightbulb[]> {
+    const rangeByAddress = new Map(devices.map((d) => [d.address, d.levelRange]));
+    const groupsByMember = new Map<number, LubaGroupLightbulb[]>();
+
+    for (const [group, memberAddresses] of exposedGroups) {
+      const override = groupOverrides.get(group);
+      const uuid = this.api.hap.uuid.generate(`${PLUGIN_NAME}:dali:group:${group}`);
+      activeUuids.add(uuid);
+      const displayName = override?.name ?? `DALI Group ${group}`;
+      const context: GroupContext = { group, memberAddresses, displayName };
+      const accessory = this.acquireAccessory(
+        uuid,
+        displayName,
+        context,
+        `Added DALI Group ${group} ("${displayName}") with ${memberAddresses.length} member(s)`,
+      );
+
+      const daliGroup: DaliGroup = {
+        group,
+        memberAddresses,
+        levelRange: groupLevelRange(memberAddresses.map((a) => rangeByAddress.get(a)!)),
+        control: gateway.getGroupControl(group),
+        members: memberAddresses.map((a) => gateway.getControl(a)),
+      };
+      const behavior = resolveOnOffBehavior(this.defaultOnOffConfig(), override);
+      const groupAccessory = createGroupAccessory(this, accessory, daliGroup, behavior);
+
+      for (const address of memberAddresses) {
+        const list = groupsByMember.get(address) ?? [];
+        list.push(groupAccessory);
+        groupsByMember.set(address, list);
       }
     }
 
-    return byAddress;
+    return groupsByMember;
   }
 }

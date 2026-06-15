@@ -94,9 +94,18 @@ without hardware. Add tests alongside any protocol/gateway change.
   `BusMonitor` (observe → re-query + fallback poll). The received-frame event layout
   (`[addr, data]` at event data[4..5]) is hardware-verified (probe `--monitor` decoded
   a wall dimmer's group + short-address commands correctly).
-- Deferred: DALI groups as accessories, colour/tunable white (DT8), DT7 Switch
-  accessory, commissioning, DALI-2 input devices (sensors, part 103 — different frame
-  format).
+- v0.3: DALI groups (DT6) as single HomeKit Lightbulbs. The codec now *encodes*
+  group frames (`encodeGroupDapc`/`encodeGroupCommand`, the inverse of the existing
+  group decode; bit-for-bit matched to python-dali `GearGroup`). Writes use native
+  group addressing (one `100AAAAS` frame; each member self-clamps to its own
+  min/max); a group has no readable level, so state is synthesized — brightness =
+  average of members' actual levels, On if any member is on, kept fresh by
+  `BusMonitor` per-member updates. Populated groups auto-expose alongside members;
+  `hideGroupedMembers` hides the standalone members. See `gateway/daliGroup.ts` +
+  `accessories/lubaGroupLightbulb.ts`.
+- Deferred: colour/tunable white (DT8), DT7 Switch accessory, switching-only group
+  accessories, commissioning, DALI-2 input devices (sensors, part 103 — different
+  frame format).
 - Devices must already be commissioned (short addresses assigned via DALI Cockpit).
 
 ## Publishing
