@@ -86,6 +86,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
 
   private readonly accessories = new Map<string, PlatformAccessory>();
   private readonly config: LubaPlatformConfig;
+  private monitor?: BusMonitor;
 
   constructor(
     public readonly log: Logging,
@@ -109,6 +110,24 @@ export class LubaPlatform implements DynamicPlatformPlugin {
   /** Called by Homebridge for each accessory restored from disk. */
   configureAccessory(accessory: PlatformAccessory): void {
     this.accessories.set(accessory.UUID, accessory);
+  }
+
+  /**
+   * A device accessory just changed its level via HomeKit. Our own bus frames are
+   * filtered out by the DALI-2 USB, so nudge the monitor to re-query the address —
+   * this is how the groups the device belongs to find out about the change.
+   */
+  noteLocalLevelChange(address: number): void {
+    this.monitor?.noteLocalChange({ kind: 'short', address });
+  }
+
+  /**
+   * A group accessory just changed its level via HomeKit. Re-query the group's
+   * members so both the member accessories and the group's own aggregate catch up
+   * without waiting for the fallback poll.
+   */
+  noteLocalGroupChange(group: number): void {
+    this.monitor?.noteLocalChange({ kind: 'group', group });
   }
 
   private overridesByAddress(): Map<number, DeviceConfig> {
@@ -274,6 +293,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
         }
       });
       monitor.start();
+      this.monitor = monitor;
     }
   }
 

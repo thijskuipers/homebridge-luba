@@ -92,6 +92,9 @@ export class LubaLightbulbAccessory extends LubaAccessory {
     this.on = on;
     try {
       await (on ? this.sendOn() : this.sendOff());
+      // Our own frame is filtered from the bus, so tell the monitor to re-query —
+      // that's how any group this device belongs to learns about the change.
+      this.platform.noteLocalLevelChange(this.device.address);
     } catch (err) {
       this.platform.log.error(
         `Failed to set On for DALI ${this.device.address}:`,
@@ -152,6 +155,7 @@ export class LubaLightbulbAccessory extends LubaAccessory {
     this.updateOn(percent > 0);
     try {
       await this.device.control.setLevel(this.mapper.percentToLevel(percent));
+      this.platform.noteLocalLevelChange(this.device.address);
     } catch (err) {
       this.platform.log.error(
         `Failed to set Brightness for DALI ${this.device.address}:`,

@@ -106,6 +106,9 @@ export class LubaGroupLightbulb {
     this.on = on;
     try {
       await (on ? this.sendOn() : this.sendOff());
+      // Our own group frame is filtered from the bus, so re-query the members —
+      // that refreshes both the member accessories and this group's aggregate.
+      this.platform.noteLocalGroupChange(this.group.group);
     } catch (err) {
       this.platform.log.error(
         `Failed to set On for DALI group ${this.group.group}:`,
@@ -165,6 +168,7 @@ export class LubaGroupLightbulb {
     this.updateOn(percent > 0);
     try {
       await this.group.control.setLevel(this.mapper.percentToLevel(percent));
+      this.platform.noteLocalGroupChange(this.group.group);
     } catch (err) {
       this.platform.log.error(
         `Failed to set Brightness for DALI group ${this.group.group}:`,
