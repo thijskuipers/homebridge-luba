@@ -15,6 +15,7 @@ import { LubaPlatform } from '../platform.js';
 import { acquireService, configureInfo } from './accessoryServices.js';
 import { LevelMapper, makeLevelMapper } from './brightness.js';
 import { OnOffBehavior } from './onOffBehavior.js';
+import { OptimisticTarget } from './optimistic.js';
 
 /** HomeKit brightness shown after ON AND STEP UP (device min + one step ≈ 1%). */
 const STEP_UP_BRIGHTNESS_PERCENT = 1;
@@ -22,6 +23,9 @@ const STEP_UP_BRIGHTNESS_PERCENT = 1;
 export class LubaGroupLightbulb {
   private readonly mapper: LevelMapper;
   private service!: Service;
+
+  /** Holds the slider at the value the user set, ignoring our own fade re-reads. */
+  private readonly optimistic = new OptimisticTarget();
 
   /** Last-known raw DALI level (0-254) per member short address. */
   private readonly memberLevels = new Map<number, number>();
@@ -94,10 +98,16 @@ export class LubaGroupLightbulb {
   private recompute(): void {
     const levels = this.group.memberAddresses.map((a) => this.memberLevels.get(a));
     const anyOn = levels.some((l) => l !== undefined && l > 0);
-    this.updateOn(anyOn);
     const aggregate = aggregateGroupLevel(levels);
+    const percent = aggregate !== undefined && aggregate > 0 ? this.mapper.levelToPercent(aggregate) : 0;
+    // Ignore the fade re-reads our own command triggers until the aggregate
+    // reaches the target; always apply when there's no pending target.
+    if (!this.optimistic.accept(percent)) {
+      return;
+    }
+    this.updateOn(anyOn);
     if (aggregate !== undefined && aggregate > 0) {
-      this.updateBrightness(this.mapper.levelToPercent(aggregate));
+      this.updateBrightness(percent);
     }
   }
 
@@ -122,20 +132,22 @@ export class LubaGroupLightbulb {
     const { control } = this.group;
     switch (this.behavior.onMode) {
       case 'recallMax':
-        this.updateBrightness(100);
+        this.expectBrightness(100);
         return control.recallMaxLevel();
       case 'recallMin':
-        this.updateBrightness(this.mapper.levelToPercent(this.group.levelRange.min));
+        this.expectBrightness(this.mapper.levelToPercent(this.group.levelRange.min));
         return control.recallMinLevel();
       case 'level':
-        this.updateBrightness(this.behavior.onLevelPercent);
+        this.expectBrightness(this.behavior.onLevelPercent);
         return control.setLevel(this.mapper.percentToLevel(this.behavior.onLevelPercent));
       case 'onAndStepUp':
-        this.updateBrightness(STEP_UP_BRIGHTNESS_PERCENT);
+        this.expectBrightness(STEP_UP_BRIGHTNESS_PERCENT);
         return control.onAndStepUp();
       case 'lastActiveLevel':
       default:
-        // Each member recalls its own last active level — leave the cache alone.
+        // Each member recalls its own last active level — leave the cache alone and
+        // let the follow-up member re-query populate the real aggregate.
+        this.optimistic.clear();
         return control.setOn(true);
     }
   }
@@ -143,7 +155,15 @@ export class LubaGroupLightbulb {
   /** Send the configured "off" command to the group. The cached brightness keeps its last value. */
   private sendOff(): Promise<void> {
     const { control } = this.group;
+    // Expect level 0 so members' fade-down re-reads don't flicker the group on.
+    this.optimistic.expect(0);
     return this.behavior.offMode === 'level0' ? control.setLevel(0) : control.setOn(false);
+  }
+
+  /** Update the displayed brightness and record it as the pending target. */
+  private expectBrightness(percent: number): void {
+    this.updateBrightness(percent);
+    this.optimistic.expect(percent);
   }
 
   private updateBrightness(percent: number): void {
@@ -163,6 +183,7 @@ export class LubaGroupLightbulb {
   private async setBrightness(value: CharacteristicValue): Promise<void> {
     const percent = value as number;
     this.brightness = percent;
+    this.optimistic.expect(percent);
     // Changing brightness can switch the group on or off, and HomeKit clients
     // don't always send a matching On write — keep the On characteristic in sync.
     this.updateOn(percent > 0);
