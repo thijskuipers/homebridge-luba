@@ -17,7 +17,7 @@ import { LevelMapper, makeLevelMapper } from './brightness.js';
 import { OnOffBehavior } from './onOffBehavior.js';
 import { OptimisticTarget } from './optimistic.js';
 
-/** HomeKit brightness shown after ON AND STEP UP (device min + one step ≈ 1%). */
+/** HomeKit brightness shown after ON AND STEP UP from off (members turn on at min ≈ 1%). */
 const STEP_UP_BRIGHTNESS_PERCENT = 1;
 
 export class LubaGroupLightbulb {
