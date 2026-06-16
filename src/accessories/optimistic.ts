@@ -10,21 +10,41 @@
  * until one matches it (the fade reached the target) or a safety window elapses
  * (a clamped/odd level the device never quite reaches). Reads with no pending
  * target — e.g. another controller changing the light — are always applied.
+ *
+ * Value-matching alone isn't enough during a *sustained* drag: the actual level
+ * is fading while the user keeps moving the slider, so a mid-fade read coincides
+ * with whatever target the slider momentarily holds, prematurely releasing the
+ * guard — then the trailing settle re-queries snap the slider to the live level.
+ * To prevent that, a coincidental match is ignored while the user is still
+ * actively interacting: every `expect` opens a short "quiet" window, and matches
+ * only release the guard once the user has paused for that long.
  */
 
 /** Safety cap: accept reality if the bus never converges to the target. */
 export const PENDING_TARGET_WINDOW_MS = 10_000;
 
+/**
+ * While the user keeps dragging, the actual level sweeps through values and can
+ * coincide with the momentary target — ignore matches until they pause this long.
+ */
+export const INTERACTION_QUIET_MS = 1_500;
+
 export class OptimisticTarget {
   private percent?: number;
   private expiry = 0;
+  private quietUntil = 0;
 
-  constructor(private readonly windowMs: number = PENDING_TARGET_WINDOW_MS) {}
+  constructor(
+    private readonly windowMs: number = PENDING_TARGET_WINDOW_MS,
+    private readonly quietMs: number = INTERACTION_QUIET_MS,
+  ) {}
 
   /** Record a locally-set target percent; reads are ignored until they match it. */
   expect(percent: number): void {
+    const now = Date.now();
     this.percent = percent;
-    this.expiry = Date.now() + this.windowMs;
+    this.expiry = now + this.windowMs;
+    this.quietUntil = now + this.quietMs;
   }
 
   /** Forget any pending target — e.g. an "on" whose resulting level is unknown. */
@@ -34,14 +54,25 @@ export class OptimisticTarget {
 
   /**
    * Whether a freshly read percent should be applied. Returns true (and clears the
-   * target) when there is no pending target, when the read matches it, or when the
-   * window has elapsed; false to ignore a stale/mid-fade read.
+   * target) when there is no pending target, when the safety window has elapsed,
+   * or when the read matches the target *and* the user has stopped interacting;
+   * false to ignore a stale/mid-fade read (or a match the user is still dragging
+   * through).
    */
   accept(percent: number): boolean {
     if (this.percent === undefined) {
       return true;
     }
-    if (Date.now() >= this.expiry || percent === this.percent) {
+    const now = Date.now();
+    if (now >= this.expiry) {
+      this.percent = undefined;
+      return true;
+    }
+    // Still mid-drag: ignore every read, including a coincidental match.
+    if (now < this.quietUntil) {
+      return false;
+    }
+    if (percent === this.percent) {
       this.percent = undefined;
       return true;
     }
