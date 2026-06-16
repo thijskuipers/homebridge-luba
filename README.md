@@ -8,16 +8,19 @@ each light to Apple HomeKit.
 
 - On / Off and Brightness for individual DALI control gear.
 - Automatic discovery of commissioned short addresses (0–63).
+- **DALI groups as single lights:** every populated group is exposed as one
+  HomeKit Lightbulb that dims all its members together (averaged brightness; on if
+  any member is on). Members still appear individually unless you hide them.
 - **Live bus monitoring:** changes made by other DALI controllers (wall dimmers,
   scene panels) appear in HomeKit within a couple of seconds, with a slow
   fallback poll as a safety net.
-- Per-address name overrides and exclusions.
+- Per-address and per-group name overrides and exclusions.
 - Serial port auto-detection with manual override.
 
 > **Prerequisite:** your DALI devices must already be **commissioned** (short
-> addresses assigned) using the Lunatone DALI Cockpit. This plugin does not
-> perform addressing/commissioning. DALI groups as HomeKit accessories and
-> colour/tunable white (DT8) are not supported yet.
+> addresses assigned, and group membership set if you want groups) using the
+> Lunatone DALI Cockpit. This plugin does not perform addressing/commissioning.
+> Colour/tunable white (DT8) is not supported yet.
 
 ## Installation
 
@@ -93,7 +96,9 @@ Configure via the Homebridge UI, or add a platform block to `config.json`:
 | `defaultOffMode`   | How HomeKit "off" is sent to all devices: `off` (DALI OFF, default) or `level0`. See below. |
 | `defaultOnMode`    | How HomeKit "on" is sent to all devices: `lastActiveLevel` (default), `recallMax`, `recallMin`, `level`, or `onAndStepUp`. See below. |
 | `defaultOnLevel`   | Brightness percent (1–100) used when the on mode is `level`. Defaults to `100`. |
+| `hideGroupedMembers` | Hide the individual member lights of any exposed group, so only the group tile appears. Defaults to `false`. |
 | `devices`          | Optional per-address overrides — see [Device overrides](#device-overrides). |
+| `groups`           | Optional per-group overrides — see [Group overrides](#group-overrides). |
 
 ### Device overrides
 
@@ -109,6 +114,38 @@ auto-detected types. Each entry supports:
 | `onMode`  | Per-device on command: `default` (use `defaultOnMode`), `lastActiveLevel`, `recallMax`, `recallMin`, `level`, or `onAndStepUp`. See below. |
 | `onLevel` | Brightness percent (1–100) used when this device's on mode is `level`. Falls back to `defaultOnLevel`. |
 | `exclude` | Set `true` to hide this address from HomeKit entirely. |
+
+### DALI groups
+
+Every DALI group (0–15) that has at least one dimmable member is automatically
+exposed as a **single HomeKit Lightbulb** that controls the whole group. Group
+commands are sent as one native DALI group-addressed frame, so all members react
+together; each driver clamps the level to its own configured min/max, so a group
+of lights with different ranges still behaves sensibly.
+
+A group has no single "actual level" to read back, so its state is synthesised
+from its members: brightness is the **average** of the members' current levels,
+and the group shows as **on** if any member is on. Member changes seen on the bus
+(including changes from other controllers) keep the group's reading up to date.
+
+By default the members also stay visible as their own lights, so you can control
+them individually or as a group. Set `hideGroupedMembers: true` to keep only the
+group tiles. Group membership is read once at discovery (restart Homebridge after
+changing it in the DALI Cockpit).
+
+### Group overrides
+
+Discovered groups not listed under `groups` use a default name and the platform
+on/off defaults. Each entry supports:
+
+| Option    | Description |
+|-----------|-------------|
+| `group`   | **Required.** The DALI group number (0–15) this entry applies to. |
+| `name`    | HomeKit accessory name. Defaults to `DALI Group <group>`. |
+| `offMode` | Per-group off command: `default` (use `defaultOffMode`), `off`, or `level0`. |
+| `onMode`  | Per-group on command: `default` (use `defaultOnMode`), `lastActiveLevel`, `recallMax`, `recallMin`, `level`, or `onAndStepUp`. |
+| `onLevel` | Brightness percent (1–100) used when this group's on mode is `level`. Falls back to `defaultOnLevel`. |
+| `exclude` | Set `true` to hide this group from HomeKit entirely. |
 
 ### On/Off command variants
 

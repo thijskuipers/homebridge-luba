@@ -93,6 +93,22 @@ export class BusMonitor {
     this.listeners.push(listener);
   }
 
+  /**
+   * Note a local (HomeKit-originated) change so linked accessories catch up
+   * quickly. The DALI-2 USB filters out our own transmissions, so a command we
+   * send is never observed on the bus — without this, a group↔member change only
+   * propagates to the *other* accessory on the slow fallback poll. Re-queries the
+   * affected addresses via the same debounce/settle path an observed frame uses.
+   */
+  noteLocalChange(target: DaliTarget): void {
+    if (this.stopped) {
+      return;
+    }
+    for (const address of this.affectedAddresses(target)) {
+      this.scheduleRequery(address);
+    }
+  }
+
   start(): void {
     if (this.options.watchBus) {
       this.transport.onFrame((frame) => {

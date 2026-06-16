@@ -6,7 +6,7 @@
  */
 import { LubaCommand } from '../luba/commands.js';
 import { LubaTransport } from '../luba/transport.js';
-import { encodeCommand, encodeDapc } from '../dali/codec.js';
+import { encodeCommand, encodeDapc, encodeGroupCommand, encodeGroupDapc } from '../dali/codec.js';
 import {
   DaliDeviceType,
   DaliOpcode,
@@ -18,6 +18,7 @@ import {
   NO_MORE_DEVICE_TYPES,
 } from '../dali/commands.js';
 import { DaliControl, DiscoveredDevice, LevelRange } from './daliDevice.js';
+import { DaliGroupControl } from './daliGroup.js';
 import { DaliAnswer, isDaliAnswer, parseDaliAnswer } from './eventMessage.js';
 
 export { isDaliAnswer, parseDaliAnswer } from './eventMessage.js';
@@ -197,6 +198,21 @@ export class DaliGateway {
     return devices;
   }
 
+  /** A write-only control handle scoped to one DALI group (0-15). */
+  getGroupControl(group: number): DaliGroupControl {
+    return {
+      group,
+      setOn: (on: boolean): Promise<void> =>
+        on
+          ? this.groupSendCommand(group, DaliOpcode.GoToLastActiveLevel)
+          : this.groupSendCommand(group, DaliOpcode.Off),
+      recallMaxLevel: (): Promise<void> => this.groupSendCommand(group, DaliOpcode.RecallMaxLevel),
+      recallMinLevel: (): Promise<void> => this.groupSendCommand(group, DaliOpcode.RecallMinLevel),
+      onAndStepUp: (): Promise<void> => this.groupSendCommand(group, DaliOpcode.OnAndStepUp),
+      setLevel: (level: number): Promise<void> => this.groupSetLevel(group, level),
+    };
+  }
+
   /** A control handle scoped to one short address (the accessory's only dependency). */
   getControl(address: number): DaliControl {
     return {
@@ -228,6 +244,27 @@ export class DaliGateway {
 
   private sendCommand(address: number, opcode: DaliOpcode): Promise<void> {
     const [addrByte, dataByte] = encodeCommand(address, opcode);
+    return this.transport.send(LubaCommand.Add16BitDaliFrameToTxBuffer, [
+      LINE,
+      MODE_SEND,
+      addrByte,
+      dataByte,
+    ]);
+  }
+
+  /** Direct arc power addressed to a group: set every member's level (0-254). */
+  private groupSetLevel(group: number, level: number): Promise<void> {
+    const [addrByte, dataByte] = encodeGroupDapc(group, level);
+    return this.transport.send(LubaCommand.Add16BitDaliFrameToTxBuffer, [
+      LINE,
+      MODE_SEND,
+      addrByte,
+      dataByte,
+    ]);
+  }
+
+  private groupSendCommand(group: number, opcode: DaliOpcode): Promise<void> {
+    const [addrByte, dataByte] = encodeGroupCommand(group, opcode);
     return this.transport.send(LubaCommand.Add16BitDaliFrameToTxBuffer, [
       LINE,
       MODE_SEND,

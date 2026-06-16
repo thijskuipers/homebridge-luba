@@ -8,6 +8,7 @@ import type { PlatformAccessory, Service, WithUUID } from 'homebridge';
 
 import { DaliDevice } from '../gateway/daliDevice.js';
 import { LubaPlatform } from '../platform.js';
+import { acquireService, configureInfo } from './accessoryServices.js';
 
 export abstract class LubaAccessory {
   protected constructor(
@@ -28,19 +29,11 @@ export abstract class LubaAccessory {
 
   /** Populate the AccessoryInformation service. */
   protected configureInfo(model: string): void {
-    const { Service, Characteristic } = this.platform;
-    this.accessory
-      .getService(Service.AccessoryInformation)!
-      .setCharacteristic(Characteristic.Manufacturer, 'Lunatone')
-      .setCharacteristic(Characteristic.Model, model)
-      .setCharacteristic(Characteristic.SerialNumber, `DALI-${this.device.address}`);
+    configureInfo(this.platform, this.accessory, model, `DALI-${this.device.address}`);
   }
 
   /** Get the accessory's service of the given type, adding it if missing. */
   protected acquireService(type: WithUUID<typeof Service>): Service {
-    // addService's constructor overload needs a concrete service type to infer
-    // its (optional) constructor args; cast to the instance overload instead.
-    // Runtime-safe: HAP coerces a constructor into an instance internally.
-    return this.accessory.getService(type) ?? this.accessory.addService(type as unknown as Service);
+    return acquireService(this.accessory, type);
   }
 }

@@ -5,6 +5,8 @@ import {
   decodeForwardFrame,
   encodeCommand,
   encodeDapc,
+  encodeGroupCommand,
+  encodeGroupDapc,
   isLevelChangingFrame,
 } from '../src/dali/codec.js';
 import { DaliOpcode } from '../src/dali/commands.js';
@@ -30,6 +32,35 @@ test('encoders reject out-of-range short addresses', () => {
 test('encodeDapc rejects out-of-range levels', () => {
   assert.throws(() => encodeDapc(0, -1), RangeError);
   assert.throws(() => encodeDapc(0, 255), RangeError);
+});
+
+test('encodeGroupDapc/encodeGroupCommand build the 100AAAAS address byte', () => {
+  // group 2: 0b1000_0100 (DAPC) / 0b1000_0101 (command)
+  assert.deepEqual(encodeGroupDapc(2, 100), [0x84, 100]);
+  assert.deepEqual(encodeGroupCommand(2, DaliOpcode.Off), [0x85, DaliOpcode.Off]);
+  // group 0 and group 15 (top and bottom of the range)
+  assert.deepEqual(encodeGroupCommand(0, DaliOpcode.RecallMaxLevel), [0x81, DaliOpcode.RecallMaxLevel]);
+  assert.deepEqual(encodeGroupDapc(15, 254), [0x9e, 0xfe]);
+});
+
+test('group encoders round-trip through decodeForwardFrame', () => {
+  assert.deepEqual(decodeForwardFrame(...encodeGroupDapc(7, 200)), {
+    target: { kind: 'group', group: 7 },
+    type: 'dapc',
+    value: 200,
+  });
+  assert.deepEqual(decodeForwardFrame(...encodeGroupCommand(7, DaliOpcode.GoToLastActiveLevel)), {
+    target: { kind: 'group', group: 7 },
+    type: 'command',
+    value: DaliOpcode.GoToLastActiveLevel,
+  });
+});
+
+test('group encoders reject out-of-range groups and levels', () => {
+  assert.throws(() => encodeGroupDapc(-1, 0), RangeError);
+  assert.throws(() => encodeGroupDapc(16, 0), RangeError);
+  assert.throws(() => encodeGroupCommand(16, 0), RangeError);
+  assert.throws(() => encodeGroupDapc(0, 255), RangeError);
 });
 
 test('decodeForwardFrame decodes short-address DAPC and command frames', () => {

@@ -13,13 +13,17 @@ import { LubaPlatform } from '../platform.js';
 import { LubaAccessory } from './lubaAccessory.js';
 import { LevelMapper, makeLevelMapper } from './brightness.js';
 import { OnOffBehavior } from './onOffBehavior.js';
+import { OptimisticTarget } from './optimistic.js';
 
-/** HomeKit brightness shown after ON AND STEP UP (device min + one step ≈ 1%). */
+/** HomeKit brightness shown after ON AND STEP UP from off (turns on at device min = 1%). */
 const STEP_UP_BRIGHTNESS_PERCENT = 1;
 
 export class LubaLightbulbAccessory extends LubaAccessory {
   private readonly mapper: LevelMapper;
   private service!: Service;
+
+  /** Holds the slider at the value the user set, ignoring our own fade re-reads. */
+  private readonly optimistic = new OptimisticTarget();
 
   /** Cached HomeKit-facing state. */
   private on = false;
@@ -81,9 +85,15 @@ export class LubaLightbulbAccessory extends LubaAccessory {
    * turns the light off but keeps the cached brightness, mirroring sendOff.
    */
   updateFromBus(level: number): void {
+    const percent = level > 0 ? this.mapper.levelToPercent(level) : 0;
+    // Ignore the fade re-reads our own command triggers until they reach the
+    // target; always apply reads with no pending target (external changes).
+    if (!this.optimistic.accept(percent)) {
+      return;
+    }
     this.updateOn(level > 0);
     if (level > 0) {
-      this.updateBrightness(this.mapper.levelToPercent(level));
+      this.updateBrightness(percent);
     }
   }
 
@@ -92,6 +102,9 @@ export class LubaLightbulbAccessory extends LubaAccessory {
     this.on = on;
     try {
       await (on ? this.sendOn() : this.sendOff());
+      // Our own frame is filtered from the bus, so tell the monitor to re-query —
+      // that's how any group this device belongs to learns about the change.
+      this.platform.noteLocalLevelChange(this.device.address);
     } catch (err) {
       this.platform.log.error(
         `Failed to set On for DALI ${this.device.address}:`,
@@ -105,20 +118,22 @@ export class LubaLightbulbAccessory extends LubaAccessory {
     const { control } = this.device;
     switch (this.behavior.onMode) {
       case 'recallMax':
-        this.updateBrightness(100);
+        this.expectBrightness(100);
         return control.recallMaxLevel();
       case 'recallMin':
-        this.updateBrightness(this.mapper.levelToPercent(this.device.levelRange.min));
+        this.expectBrightness(this.mapper.levelToPercent(this.device.levelRange.min));
         return control.recallMinLevel();
       case 'level':
-        this.updateBrightness(this.behavior.onLevelPercent);
+        this.expectBrightness(this.behavior.onLevelPercent);
         return control.setLevel(this.mapper.percentToLevel(this.behavior.onLevelPercent));
       case 'onAndStepUp':
-        this.updateBrightness(STEP_UP_BRIGHTNESS_PERCENT);
+        this.expectBrightness(STEP_UP_BRIGHTNESS_PERCENT);
         return control.onAndStepUp();
       case 'lastActiveLevel':
       default:
-        // Resulting level is whatever the gear last had — leave the cache alone.
+        // Resulting level is whatever the gear last had — leave the cache alone and
+        // let the follow-up re-query populate the real level.
+        this.optimistic.clear();
         return control.setOn(true);
     }
   }
@@ -126,7 +141,15 @@ export class LubaLightbulbAccessory extends LubaAccessory {
   /** Send the configured "off" command. The cached brightness keeps its last value. */
   private sendOff(): Promise<void> {
     const { control } = this.device;
+    // Expect level 0 so fade-down re-reads don't flicker the light back on.
+    this.optimistic.expect(0);
     return this.behavior.offMode === 'level0' ? control.setLevel(0) : control.setOn(false);
+  }
+
+  /** Update the displayed brightness and record it as the pending target. */
+  private expectBrightness(percent: number): void {
+    this.updateBrightness(percent);
+    this.optimistic.expect(percent);
   }
 
   private updateBrightness(percent: number): void {
@@ -146,12 +169,14 @@ export class LubaLightbulbAccessory extends LubaAccessory {
   private async setBrightness(value: CharacteristicValue): Promise<void> {
     const percent = value as number;
     this.brightness = percent;
+    this.optimistic.expect(percent);
     // Changing brightness can switch the light on or off, and HomeKit clients
     // don't always send a matching On write — keep the On characteristic in sync
     // so the toggle reflects the light's real state.
     this.updateOn(percent > 0);
     try {
       await this.device.control.setLevel(this.mapper.percentToLevel(percent));
+      this.platform.noteLocalLevelChange(this.device.address);
     } catch (err) {
       this.platform.log.error(
         `Failed to set Brightness for DALI ${this.device.address}:`,

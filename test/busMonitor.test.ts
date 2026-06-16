@@ -129,6 +129,34 @@ test('group commands fan out to member devices only', async () => {
   monitor.stop();
 });
 
+test('noteLocalChange re-queries a short address (our own frame is filtered from the bus)', async () => {
+  const { link, monitor, levels } = makeMonitor([device(5)]);
+  link.responder = () => link.emit(answerEvent(170));
+  monitor.start();
+
+  monitor.noteLocalChange({ kind: 'short', address: 5 });
+  await delay(30);
+
+  assert.equal(levelQueries(link, 5), 1);
+  assert.deepEqual(levels, [[5, 170]]);
+  monitor.stop();
+});
+
+test('noteLocalChange for a group re-queries its members so they catch up', async () => {
+  const member = device(3, 1 << 9);
+  const nonMember = device(7);
+  const { link, monitor } = makeMonitor([member, nonMember]);
+  link.responder = () => link.emit(answerEvent(50));
+  monitor.start();
+
+  monitor.noteLocalChange({ kind: 'group', group: 9 });
+  await delay(30);
+
+  assert.equal(levelQueries(link, 3), 1);
+  assert.equal(levelQueries(link, 7), 0);
+  monitor.stop();
+});
+
 test('broadcast commands re-query every known device', async () => {
   const { link, monitor } = makeMonitor([device(3), device(7)]);
   link.responder = () => link.emit(answerEvent(0));
