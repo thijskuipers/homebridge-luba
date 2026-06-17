@@ -205,6 +205,16 @@ Running this plugin in a [child bridge](https://github.com/homebridge/homebridge
 is recommended, so its exclusive access to the serial port is isolated from the
 rest of Homebridge.
 
+### Debug logging
+
+The plugin emits detailed debug traces of its asynchronous messaging — serial
+request/response correlation, the bus monitor's debounce/settle/poll cycle, discovery,
+and the optimistic state guard — to help diagnose timing-sensitive issues (e.g. a
+light not tracking another controller, or a slider snapping during a fade). These are
+silent during normal operation; enable them by turning on **Debug Mode** for the
+plugin's child bridge (Homebridge UI → the plugin's bridge settings), which scopes the
+extra output to this plugin alone rather than all of Homebridge.
+
 ## How it works
 
 The plugin is layered so the two protocols stay independent and the logic is
