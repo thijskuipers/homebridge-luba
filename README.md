@@ -240,6 +240,10 @@ npx tsx scripts/probe.ts /dev/ttyACM0 --enable-bus-power
 npx tsx scripts/probe.ts /dev/ttyACM0 --monitor
 ```
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for the version-by-version history.
+
 ## License
 
 [Apache-2.0](LICENSE)

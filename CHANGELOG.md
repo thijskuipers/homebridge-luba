@@ -1,0 +1,81 @@
+# Changelog
+
+All notable changes to **homebridge-luba** are documented here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Nothing has been published to npm yet (the project is pre-release while hardware and
+end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
+make each change traceable in the Homebridge logs.
+
+## [0.3.6] – 2026-06-17
+
+### Added
+- `wrapup` skill (`.claude/skills/wrapup/`) — an end-of-session routine that checks
+  `CLAUDE.md`, `README.md`, and this changelog still reflect the work done, confirms
+  the `package.json` version was bumped, and offers to commit.
+- This `CHANGELOG.md`, reconstructed from git history, plus a Changelog link in the
+  README.
+
+## [0.3.5] – 2026-06-17
+
+### Changed
+- Refactored the (local-only) `deploy-to-vm` skill into three sibling bash scripts
+  (`config.sh`, `deploy.sh`, `restart-and-log.sh`).
+
+## [0.3.0]–[0.3.4] – 2026-06-15 … 2026-06-16
+
+### Added
+- **DALI groups (DT6) as single HomeKit Lightbulbs.** Populated groups auto-expose
+  alongside their members; the codec now *encodes* group frames
+  (`encodeGroupDapc` / `encodeGroupCommand`) so writes use native group addressing
+  (one `100AAAAS` frame, each member self-clamps to its own min/max). A group has no
+  readable level, so state is synthesized (brightness = average of members' actual
+  levels, On if any member is on) and kept fresh by the bus monitor per-member.
+- `hideGroupedMembers` config option to hide the standalone member lights once a group
+  is exposed.
+
+### Fixed
+- Slider feedback loop: added an `OptimisticTarget` guard plus an interaction quiet
+  window so self-set re-reads no longer bounce the brightness slider (0.3.2–0.3.4).
+- Propagate HomeKit changes to linked group/member accessories so a member and its
+  group stay in sync (0.3.1).
+
+## [0.2.0]–[0.2.3] – 2026-06-12 … 2026-06-14
+
+### Added
+- **Live bus monitoring** — external controllers' changes reach HomeKit via
+  `BusMonitor` (observe received DALI frames → debounced QUERY ACTUAL LEVEL with
+  settle re-queries for fades; group/broadcast fan-out) plus a slow fallback poll.
+- **Multiple DALI device-type enumeration** via pure DALI (`QUERY NEXT DEVICE TYPE`,
+  with the `0xff`/`0xfe` "multiple"/"none" sentinels).
+- Configurable per-light On/Off command variants (device override → platform default
+  → built-in default).
+
+### Changed
+- Documented bus monitoring and per-device override options in the README.
+- Added exemplary Homebridge plugins (unifi-protect, mqttthing) to the reference
+  material.
+
+## [0.1.0]–[0.1.8] – 2026-06-05 … 2026-06-12
+
+### Added
+- **Initial release: On/Off + Brightness** for individually commissioned DALI short
+  addresses (0–63) over the Lunatone LUBA serial protocol, exposed to HomeKit as
+  Lightbulbs. Per-device DALI min/max level is queried at discovery and mapped onto
+  HomeKit %.
+- Serial port auto-detection (Lunatone VID `17b5`) and child-bridge support.
+- DALI bus-power handling — `internalBusPower` config to drive the bus from the
+  adapter's integrated 30mA supply when no external supply is present — plus the
+  device-level interface controller.
+- Multi-device-type accessory architecture (abstract base + factory + per-type
+  subclasses) to make adding device types straightforward.
+
+### Changed
+- Named the LUBA status-byte and DALI address-byte fields instead of inlining magic
+  numbers; shared the DALI-answer predicate between matcher and parser.
+- Sync the On characteristic when a brightness change turns the light on/off.
+
+### Fixed
+- Retry transient serial-open failures (child-bridge restart race).
+- Give an actionable error on serial permission denied (`dialout` / udev guidance).
