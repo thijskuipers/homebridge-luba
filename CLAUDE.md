@@ -41,6 +41,7 @@ platform / accessories/*  ->  gateway  ->  { dali/codec, luba/transport }  ->  {
 - `src/gateway/daliDevice.ts` — the gateway's device model the accessory layer depends on: `DaliControl` (raw on/off/level), `DiscoveredDevice`, `DaliDevice`, `LevelRange`.
 - `src/accessories/` — Homebridge only. `lubaAccessory.ts` (abstract base: `configureInfo`/`acquireService`), per-type subclasses (`lubaLightbulb.ts`), `accessoryFactory.ts` (`accessoryKindForDevice` + `createAccessory`, dispatch on `DaliDeviceType`), `brightness.ts` (per-device %↔level mapper), `onOffBehavior.ts` (resolves the configurable on/off command variants: device override → platform default → built-in default). Depend on `gateway`/`DaliDevice`, never on serial/framing.
 - `src/platform.ts` — Homebridge platform; runs discovery, reconciles accessories, calls the factory.
+- `src/logging.ts` — layer-neutral `Logger` abstraction (`debug` only) + `NO_OP_LOGGER`, `scoped(log, name)`, `hex(bytes)`. Cross-cutting leaf any layer may import. Lets the lower layers emit debug traces without importing Homebridge's `Logging` type (Homebridge's logger satisfies `Logger` structurally; the platform injects scoped loggers). Debug logging is silent unless Homebridge debug mode is on.
 
 ### Adding a new device type
 
@@ -66,6 +67,11 @@ without hardware. Add tests alongside any protocol/gateway change.
   inlining bare literals, so the intent is clear at the use site (see the LUBA
   status-byte constants in `gateway/daliGateway.ts` and `dali/commands.ts`).
   Trivially obvious values (e.g. `0`/`1`, a loop index) don't need naming.
+- **Logging stays layer-clean.** Below the platform/accessory layers, depend on the
+  `Logger` interface from `src/logging.ts`, never Homebridge's `Logging` — take a
+  `log: Logger = NO_OP_LOGGER` constructor param and let the platform inject a
+  `scoped(this.log, '…')` logger. Traces go to `log.debug` (silent unless Homebridge
+  debug mode is on); keep pure modules (codec/frame/eventMessage) logger-free.
 - **Bump the version on every change:** increment the patch/revision in
   `package.json` as part of the change, so deploys are traceable in the logs.
 
