@@ -20,6 +20,7 @@ import {
 import { DaliControl, DiscoveredDevice, LevelRange } from './daliDevice.js';
 import { DaliGroupControl } from './daliGroup.js';
 import { DaliAnswer, isDaliAnswer, parseDaliAnswer } from './eventMessage.js';
+import { Logger, NO_OP_LOGGER } from '../logging.js';
 
 export { isDaliAnswer, parseDaliAnswer } from './eventMessage.js';
 export type { DaliAnswer } from './eventMessage.js';
@@ -41,7 +42,10 @@ const DISCOVERY_TIMEOUT_MS = 150;
 const GROUPS_PER_QUERY = 8;
 
 export class DaliGateway {
-  constructor(private readonly transport: LubaTransport) {}
+  constructor(
+    private readonly transport: LubaTransport,
+    private readonly log: Logger = NO_OP_LOGGER,
+  ) {}
 
   /** Recall the last active level (HomeKit "on"). */
   on(address: number): Promise<void> {
@@ -70,6 +74,7 @@ export class DaliGateway {
 
   /** Direct arc power: set the level (0-254). */
   setLevel(address: number, level: number): Promise<void> {
+    this.log.debug(`addr=${address} setLevel ${level}`);
     const [addrByte, dataByte] = encodeDapc(address, level);
     return this.transport.send(LubaCommand.Add16BitDaliFrameToTxBuffer, [
       LINE,
@@ -169,6 +174,7 @@ export class DaliGateway {
    * devices in ascending order.
    */
   async discover(): Promise<DiscoveredDevice[]> {
+    this.log.debug(`discovery scanning short addresses ${MIN_SHORT_ADDRESS}-${MAX_SHORT_ADDRESS}`);
     const devices: DiscoveredDevice[] = [];
     for (let address = MIN_SHORT_ADDRESS; address <= MAX_SHORT_ADDRESS; address++) {
       try {
@@ -194,7 +200,12 @@ export class DaliGateway {
         : { min: await this.queryMinLevel(address), max: await this.queryMaxLevel(address) };
       const groups = await this.queryGroups(address);
       devices.push({ address, deviceTypes, levelRange, groups });
+      this.log.debug(
+        `discovered addr=${address} types=[${deviceTypes.join(',')}] ` +
+          `range=${levelRange.min}-${levelRange.max} groups=0x${groups.toString(16)}`,
+      );
     }
+    this.log.debug(`discovery complete: ${devices.length} device(s)`);
     return devices;
   }
 
@@ -243,6 +254,7 @@ export class DaliGateway {
   }
 
   private sendCommand(address: number, opcode: DaliOpcode): Promise<void> {
+    this.log.debug(`addr=${address} command opcode=0x${opcode.toString(16)}`);
     const [addrByte, dataByte] = encodeCommand(address, opcode);
     return this.transport.send(LubaCommand.Add16BitDaliFrameToTxBuffer, [
       LINE,
@@ -254,6 +266,7 @@ export class DaliGateway {
 
   /** Direct arc power addressed to a group: set every member's level (0-254). */
   private groupSetLevel(group: number, level: number): Promise<void> {
+    this.log.debug(`group=${group} setLevel ${level}`);
     const [addrByte, dataByte] = encodeGroupDapc(group, level);
     return this.transport.send(LubaCommand.Add16BitDaliFrameToTxBuffer, [
       LINE,
@@ -264,6 +277,7 @@ export class DaliGateway {
   }
 
   private groupSendCommand(group: number, opcode: DaliOpcode): Promise<void> {
+    this.log.debug(`group=${group} command opcode=0x${opcode.toString(16)}`);
     const [addrByte, dataByte] = encodeGroupCommand(group, opcode);
     return this.transport.send(LubaCommand.Add16BitDaliFrameToTxBuffer, [
       LINE,
@@ -285,6 +299,11 @@ export class DaliGateway {
       isDaliAnswer,
       timeoutMs,
     );
-    return parseDaliAnswer(frame);
+    const answer = parseDaliAnswer(frame);
+    this.log.debug(
+      `addr=${address} query opcode=0x${opcode.toString(16)} -> ` +
+        `kind=${answer.kind}${answer.value !== undefined ? ` value=${answer.value}` : ''}`,
+    );
+    return answer;
   }
 }

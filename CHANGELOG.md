@@ -8,6 +8,21 @@ Nothing has been published to npm yet (the project is pre-release while hardware
 end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
 make each change traceable in the Homebridge logs.
 
+## [0.3.7] – 2026-06-17
+
+### Added
+- **Debug logging across the async messaging paths.** A new layer-neutral `Logger`
+  abstraction (`src/logging.ts`) is threaded through the transport, gateway, device,
+  link, bus monitor, and the optimistic slider guard — without leaking Homebridge's
+  `Logging` type below the platform/accessory layers (the platform injects scoped
+  loggers; lower layers depend only on the `Logger` interface). The transport now tags
+  every operation with a sequence number and latency so a request can be followed from
+  enqueue → write → matched response (or timeout). The bus monitor traces its
+  debounce/settle/poll state transitions, and `OptimisticTarget` logs each
+  accept/reject decision with a reason (no-target / safety-expired / in-quiet-window /
+  matched / no-match) to aid diagnosing the slider feedback loop. All output is at
+  `debug` level, so it stays silent unless Homebridge debug mode is enabled.
+
 ## [0.3.6] – 2026-06-17
 
 ### Added

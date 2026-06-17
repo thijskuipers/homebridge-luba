@@ -21,6 +21,7 @@ import { LubaAccessory } from './accessories/lubaAccessory.js';
 import { LubaGroupLightbulb } from './accessories/lubaGroupLightbulb.js';
 import { resolveOnOffBehavior } from './accessories/onOffBehavior.js';
 import { DaliDeviceType, MAX_SHORT_ADDRESS, MIN_SHORT_ADDRESS } from './dali/commands.js';
+import { scoped } from './logging.js';
 
 interface DeviceConfig {
   address: number;
@@ -185,6 +186,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
     const link = new SerialPortLink({
       path,
       baudRate: this.config.baudRate ?? DEFAULT_BAUD_RATE,
+      log: scoped(this.log, 'link'),
     });
     link.onError((err) => this.log.error('Serial link error:', err.message));
 
@@ -211,9 +213,9 @@ export class LubaPlatform implements DynamicPlatformPlugin {
     }
     this.log.info(`Opened DALI-2 USB on ${path}`);
 
-    const transport = new LubaTransport(link, (msg) => this.log.debug('LUBA decode:', msg));
-    const iface = new LubaInterface(transport);
-    const gateway = new DaliGateway(transport);
+    const transport = new LubaTransport(link, scoped(this.log, 'transport'));
+    const iface = new LubaInterface(transport, scoped(this.log, 'device'));
+    const gateway = new DaliGateway(transport, scoped(this.log, 'gateway'));
 
     // Optionally power the bus from the DALI-2 USB's integrated supply. Only do
     // this when explicitly enabled — never run two bus power supplies at once.
@@ -282,7 +284,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
     const pollIntervalMs =
       (this.config.pollIntervalSeconds ?? DEFAULT_POLL_INTERVAL_SECONDS) * MS_PER_SECOND;
     if (watchBus || pollIntervalMs > 0) {
-      const monitor = new BusMonitor(transport, gateway, devices, (msg) => this.log.debug(msg), {
+      const monitor = new BusMonitor(transport, gateway, devices, scoped(this.log, 'busmon'), {
         watchBus,
         pollIntervalMs,
       });

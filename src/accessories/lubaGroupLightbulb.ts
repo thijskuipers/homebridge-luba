@@ -16,6 +16,7 @@ import { acquireService, configureInfo } from './accessoryServices.js';
 import { LevelMapper, makeLevelMapper } from './brightness.js';
 import { OnOffBehavior } from './onOffBehavior.js';
 import { OptimisticTarget } from './optimistic.js';
+import { scoped } from '../logging.js';
 
 /** HomeKit brightness shown after ON AND STEP UP from off (members turn on at min ≈ 1%). */
 const STEP_UP_BRIGHTNESS_PERCENT = 1;
@@ -25,7 +26,7 @@ export class LubaGroupLightbulb {
   private service!: Service;
 
   /** Holds the slider at the value the user set, ignoring our own fade re-reads. */
-  private readonly optimistic = new OptimisticTarget();
+  private readonly optimistic: OptimisticTarget;
 
   /** Last-known raw DALI level (0-254) per member short address. */
   private readonly memberLevels = new Map<number, number>();
@@ -41,6 +42,11 @@ export class LubaGroupLightbulb {
     private readonly behavior: OnOffBehavior,
   ) {
     this.mapper = makeLevelMapper(group.levelRange);
+    this.optimistic = new OptimisticTarget(
+      undefined,
+      undefined,
+      scoped(platform.log, `optim:grp${group.group}`),
+    );
     this.configureDevice();
   }
 
@@ -90,6 +96,7 @@ export class LubaGroupLightbulb {
    * re-reads one of them.
    */
   updateMember(address: number, level: number): void {
+    this.platform.log.debug(`[grp${this.group.group}] member ${address} level=${level}`);
     this.memberLevels.set(address, level);
     this.recompute();
   }
@@ -100,6 +107,9 @@ export class LubaGroupLightbulb {
     const anyOn = levels.some((l) => l !== undefined && l > 0);
     const aggregate = aggregateGroupLevel(levels);
     const percent = aggregate !== undefined && aggregate > 0 ? this.mapper.levelToPercent(aggregate) : 0;
+    this.platform.log.debug(
+      `[grp${this.group.group}] recompute anyOn=${anyOn} aggregate=${aggregate} (${percent}%)`,
+    );
     // Ignore the fade re-reads our own command triggers until the aggregate
     // reaches the target; always apply when there's no pending target.
     if (!this.optimistic.accept(percent)) {
@@ -113,6 +123,7 @@ export class LubaGroupLightbulb {
 
   private async setOn(value: CharacteristicValue): Promise<void> {
     const on = value as boolean;
+    this.platform.log.debug(`[grp${this.group.group}] HomeKit set On=${on}`);
     this.on = on;
     try {
       await (on ? this.sendOn() : this.sendOff());
@@ -182,6 +193,7 @@ export class LubaGroupLightbulb {
 
   private async setBrightness(value: CharacteristicValue): Promise<void> {
     const percent = value as number;
+    this.platform.log.debug(`[grp${this.group.group}] HomeKit set Brightness=${percent}%`);
     this.brightness = percent;
     this.optimistic.expect(percent);
     // Changing brightness can switch the group on or off, and HomeKit clients

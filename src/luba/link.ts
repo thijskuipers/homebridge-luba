@@ -5,6 +5,8 @@
  */
 import { SerialPort } from 'serialport';
 
+import { Logger, NO_OP_LOGGER } from '../logging.js';
+
 export interface SerialLink {
   /** Open the underlying port. Rejects if it cannot be opened. */
   open(): Promise<void>;
@@ -72,6 +74,8 @@ export async function openWithRetry(link: SerialLink, opts: OpenRetryOptions = {
 export interface SerialPortLinkOptions {
   path: string;
   baudRate?: number;
+  /** Optional debug logger for port lifecycle events (open/close/error). */
+  log?: Logger;
 }
 
 /** A `SerialLink` backed by node-serialport. */
@@ -79,20 +83,26 @@ export class SerialPortLink implements SerialLink {
   private port?: SerialPort;
   private readonly dataListeners: ((chunk: Buffer) => void)[] = [];
   private readonly errorListeners: ((error: Error) => void)[] = [];
+  private readonly log: Logger;
 
-  constructor(private readonly options: SerialPortLinkOptions) {}
+  constructor(private readonly options: SerialPortLinkOptions) {
+    this.log = options.log ?? NO_OP_LOGGER;
+  }
 
   open(): Promise<void> {
+    const baudRate = this.options.baudRate ?? DEFAULT_BAUD_RATE;
+    this.log.debug(`opening ${this.options.path} @ ${baudRate} baud`);
     return new Promise((resolve, reject) => {
       const port = new SerialPort(
         {
           path: this.options.path,
-          baudRate: this.options.baudRate ?? DEFAULT_BAUD_RATE,
+          baudRate,
           autoOpen: false,
         },
         (err) => {
           // Construction-time validation errors surface here.
           if (err) {
+            this.log.debug(`port construction failed: ${err.message}`);
             reject(err);
           }
         },
@@ -105,6 +115,7 @@ export class SerialPortLink implements SerialLink {
       });
       // Never let an asynchronous serial error become an unhandled exception.
       port.on('error', (err: Error) => {
+        this.log.debug(`port error: ${err.message}`);
         for (const listener of this.errorListeners) {
           listener(err);
         }
@@ -112,10 +123,12 @@ export class SerialPortLink implements SerialLink {
 
       port.open((err) => {
         if (err) {
+          this.log.debug(`open failed: ${err.message}`);
           reject(err);
           return;
         }
         this.port = port;
+        this.log.debug(`open succeeded on ${this.options.path}`);
         resolve();
       });
     });
@@ -143,6 +156,7 @@ export class SerialPortLink implements SerialLink {
         resolve();
         return;
       }
+      this.log.debug(`closing ${this.options.path}`);
       this.port.close(() => resolve());
     });
   }

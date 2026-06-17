@@ -19,6 +19,7 @@
  * actively interacting: every `expect` opens a short "quiet" window, and matches
  * only release the guard once the user has paused for that long.
  */
+import { Logger, NO_OP_LOGGER } from '../logging.js';
 
 /** Safety cap: accept reality if the bus never converges to the target. */
 export const PENDING_TARGET_WINDOW_MS = 10_000;
@@ -37,6 +38,7 @@ export class OptimisticTarget {
   constructor(
     private readonly windowMs: number = PENDING_TARGET_WINDOW_MS,
     private readonly quietMs: number = INTERACTION_QUIET_MS,
+    private readonly log: Logger = NO_OP_LOGGER,
   ) {}
 
   /** Record a locally-set target percent; reads are ignored until they match it. */
@@ -45,11 +47,13 @@ export class OptimisticTarget {
     this.percent = percent;
     this.expiry = now + this.windowMs;
     this.quietUntil = now + this.quietMs;
+    this.log.debug(`expect ${percent}% (window=${this.windowMs}ms quiet=${this.quietMs}ms)`);
   }
 
   /** Forget any pending target — e.g. an "on" whose resulting level is unknown. */
   clear(): void {
     this.percent = undefined;
+    this.log.debug('cleared pending target');
   }
 
   /**
@@ -61,21 +65,29 @@ export class OptimisticTarget {
    */
   accept(percent: number): boolean {
     if (this.percent === undefined) {
+      this.log.debug(`accept ${percent}% -> yes (no-target)`);
       return true;
     }
+    const target = this.percent;
     const now = Date.now();
     if (now >= this.expiry) {
       this.percent = undefined;
+      this.log.debug(`accept ${percent}% (target ${target}%) -> yes (safety-expired)`);
       return true;
     }
     // Still mid-drag: ignore every read, including a coincidental match.
     if (now < this.quietUntil) {
+      this.log.debug(
+        `accept ${percent}% (target ${target}%) -> no (in-quiet-window, ${this.quietUntil - now}ms left)`,
+      );
       return false;
     }
     if (percent === this.percent) {
       this.percent = undefined;
+      this.log.debug(`accept ${percent}% (target ${target}%) -> yes (matched)`);
       return true;
     }
+    this.log.debug(`accept ${percent}% (target ${target}%) -> no (no-match)`);
     return false;
   }
 }
