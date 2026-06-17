@@ -44,6 +44,14 @@
         "maximum": 3600,
         "description": "Safety-net re-query of every device's level to catch changes the bus watcher missed. Set 0 to disable polling."
       },
+      "removeMissingAfterDays": {
+        "title": "Remove Missing Devices After (days)",
+        "type": "integer",
+        "default": 7,
+        "minimum": 0,
+        "maximum": 365,
+        "description": "A device that fails to answer at startup is kept as 'No Response' (preserving its name, room and automations) instead of being removed, giving you time to recover it. It is only unregistered once it has been missing for this many days. Set 0 to remove missing devices immediately."
+      },
       "defaultOffMode": {
         "title": "Default Off Command",
         "type": "string",
