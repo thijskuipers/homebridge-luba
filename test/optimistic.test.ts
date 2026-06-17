@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { OptimisticTarget } from '../src/accessories/optimistic.js';
+import { Logger } from '../src/logging.js';
 
 // A zero-length quiet window makes value-matching take effect immediately, so
 // the "settled" behaviour can be asserted synchronously.
@@ -51,4 +52,31 @@ test('expect(0) holds "off" through fade-down reads until level 0', () => {
   o.expect(0);
   assert.equal(o.accept(40), false); // still fading down
   assert.equal(o.accept(0), true); // reached off
+});
+
+test('logs each accept/reject decision with its reason', () => {
+  const lines: string[] = [];
+  const log: Logger = { debug: (message) => lines.push(message) };
+
+  // No quiet window so a value match settles immediately.
+  const matched = new OptimisticTarget(10_000, 0, log);
+  matched.accept(40); // no pending target
+  matched.expect(80);
+  matched.accept(20); // mid-fade, no match
+  matched.accept(80); // reached target
+  assert.ok(lines.some((l) => l.includes('no-target')));
+  assert.ok(lines.some((l) => l.includes('no-match')));
+  assert.ok(lines.some((l) => l.includes('matched')));
+
+  // Long quiet window so an in-progress drag holds the guard.
+  const dragging = new OptimisticTarget(10_000, 10_000, log);
+  dragging.expect(50);
+  dragging.accept(50);
+  assert.ok(lines.some((l) => l.includes('in-quiet-window')));
+
+  // Zero safety window so reality is accepted on the next read.
+  const expired = new OptimisticTarget(0, 0, log);
+  expired.expect(80);
+  expired.accept(60);
+  assert.ok(lines.some((l) => l.includes('safety-expired')));
 });

@@ -11,6 +11,7 @@
  */
 import { LubaCommand } from './commands.js';
 import { LubaTransport } from './transport.js';
+import { Logger, NO_OP_LOGGER } from '../logging.js';
 
 const BUS_POWER_BIT = 0x80;
 const BUS_VOLTAGE_ERROR_BIT = 0x80;
@@ -33,7 +34,10 @@ export interface LubaSettings {
 }
 
 export class LubaInterface {
-  constructor(private readonly transport: LubaTransport) {}
+  constructor(
+    private readonly transport: LubaTransport,
+    private readonly log: Logger = NO_OP_LOGGER,
+  ) {}
 
   /** Read the interface settings (Mode / EventFilter / HardwareSettings). */
   async readSettings(): Promise<LubaSettings> {
@@ -65,7 +69,9 @@ export class LubaInterface {
       ? current.hardware | BUS_POWER_BIT
       : current.hardware & ~BUS_POWER_BIT;
     const result = await this.writeSettings({ ...current, hardware });
-    return (result.hardware & BUS_POWER_BIT) !== 0;
+    const enabled = (result.hardware & BUS_POWER_BIT) !== 0;
+    this.log.debug(`setBusPower(${on}) -> hardware=0x${result.hardware.toString(16)} enabled=${enabled}`);
+    return enabled;
   }
 
   /**
@@ -86,7 +92,12 @@ export class LubaInterface {
           EVENT_FILTER_LINE_OFF)) |
       EVENT_FILTER_SENT_OFF;
     const result = await this.writeSettings({ ...current, eventFilter });
-    return (result.eventFilter & (EVENT_FILTER_ALL_OFF | EVENT_FILTER_RECEIVED_OFF)) === 0;
+    const enabled = (result.eventFilter & (EVENT_FILTER_ALL_OFF | EVENT_FILTER_RECEIVED_OFF)) === 0;
+    this.log.debug(
+      `enableBusMonitorEvents -> eventFilter=0x${result.eventFilter.toString(16)} ` +
+        `received-events=${enabled ? 'on' : 'off'}`,
+    );
+    return enabled;
   }
 
   /** True if the DALI line currently reports a bus voltage error (no power). */
@@ -98,8 +109,11 @@ export class LubaInterface {
     );
     // status byte is the 6th data byte (index 5) when present
     if (frame.data.length < 6) {
+      this.log.debug(`hasBusVoltageError(line ${line}): short status answer, assuming no error`);
       return false;
     }
-    return (frame.data[5] & BUS_VOLTAGE_ERROR_BIT) !== 0;
+    const error = (frame.data[5] & BUS_VOLTAGE_ERROR_BIT) !== 0;
+    this.log.debug(`hasBusVoltageError(line ${line}) -> ${error} (status=0x${frame.data[5].toString(16)})`);
+    return error;
   }
 }

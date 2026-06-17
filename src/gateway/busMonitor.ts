@@ -21,6 +21,7 @@ import { DaliTarget, decodeForwardFrame, isLevelChangingFrame } from '../dali/co
 import { DaliGateway } from './daliGateway.js';
 import { DiscoveredDevice } from './daliDevice.js';
 import { parseReceivedDaliFrame } from './eventMessage.js';
+import { Logger } from '../logging.js';
 
 export interface BusMonitorOptions {
   /** Fallback poll period; 0 disables polling. */
@@ -46,6 +47,18 @@ const DEFAULT_MAX_SETTLE_QUERIES = 10;
 const DEFAULT_POLL_GAP_MS = 150;
 
 export type LevelListener = (address: number, level: number) => void;
+
+/** One-line description of a DALI target for logs. */
+function describeTarget(target: DaliTarget): string {
+  switch (target.kind) {
+    case 'short':
+      return `short=${target.address}`;
+    case 'group':
+      return `group=${target.group}`;
+    case 'broadcast':
+      return 'broadcast';
+  }
+}
 
 /** Per-address re-query state machine: debouncing → querying/settling → idle. */
 interface AddressState {
@@ -78,7 +91,7 @@ export class BusMonitor {
     private readonly transport: LubaTransport,
     private readonly gateway: DaliGateway,
     private readonly devices: readonly DiscoveredDevice[],
-    private readonly log: (message: string) => void,
+    private readonly log: Logger,
     private readonly options: BusMonitorOptions,
   ) {
     this.debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
@@ -104,7 +117,9 @@ export class BusMonitor {
     if (this.stopped) {
       return;
     }
-    for (const address of this.affectedAddresses(target)) {
+    const addresses = this.affectedAddresses(target);
+    this.log.debug(`local change ${describeTarget(target)} -> re-query [${addresses.join(',')}]`);
+    for (const address of addresses) {
       this.scheduleRequery(address);
     }
   }
@@ -116,14 +131,14 @@ export class BusMonitor {
           this.handleFrame(frame);
         } catch (err) {
           // Never let a malformed frame break the RX path.
-          this.log(`Bus monitor ignored a frame: ${err instanceof Error ? err.message : err}`);
+          this.log.debug(`ignored a frame: ${err instanceof Error ? err.message : err}`);
         }
       });
     }
     if (this.options.pollIntervalMs > 0) {
       this.pollTimer = setInterval(() => {
         this.pollAll().catch((err) => {
-          this.log(`Bus monitor poll failed: ${err instanceof Error ? err.message : err}`);
+          this.log.debug(`poll failed: ${err instanceof Error ? err.message : err}`);
         });
       }, this.options.pollIntervalMs);
     }
@@ -159,7 +174,9 @@ export class BusMonitor {
     if (!decoded || !isLevelChangingFrame(decoded)) {
       return;
     }
-    for (const address of this.affectedAddresses(decoded.target)) {
+    const addresses = this.affectedAddresses(decoded.target);
+    this.log.debug(`observed ${describeTarget(decoded.target)} -> re-query [${addresses.join(',')}]`);
+    for (const address of addresses) {
       this.scheduleRequery(address);
     }
   }
@@ -188,21 +205,28 @@ export class BusMonitor {
     if (state.settleTimer) {
       clearTimeout(state.settleTimer);
       state.settleTimer = undefined;
+      this.log.debug(`addr=${address} settle superseded by new traffic`);
     }
     const now = Date.now();
     state.burstStartedAt ??= now;
     if (state.debounceTimer) {
       if (now - state.burstStartedAt >= this.maxDebounceWaitMs) {
+        this.log.debug(`addr=${address} debounce cap (${this.maxDebounceWaitMs}ms) hit — letting timer fire`);
         return; // Cap reached: let the pending timer fire.
       }
       clearTimeout(state.debounceTimer);
+      this.log.debug(`addr=${address} debounce restart (${this.debounceMs}ms)`);
+    } else {
+      this.log.debug(`addr=${address} debounce scheduled (${this.debounceMs}ms)`);
     }
     state.active = true;
     state.debounceTimer = setTimeout(() => {
+      const waited = Date.now() - (state.burstStartedAt ?? now);
       state.debounceTimer = undefined;
       state.burstStartedAt = undefined;
+      this.log.debug(`addr=${address} debounce fired after ${waited}ms — querying`);
       this.beginQueryCycle(address, state).catch((err) => {
-        this.log(`Bus monitor query failed for ${address}: ${err instanceof Error ? err.message : err}`);
+        this.log.debug(`query failed for ${address}: ${err instanceof Error ? err.message : err}`);
       });
     }, this.debounceMs);
   }
@@ -217,13 +241,14 @@ export class BusMonitor {
 
   private scheduleSettle(address: number, state: AddressState): void {
     if (this.stopped || state.settleQueriesLeft <= 0) {
+      this.log.debug(`addr=${address} settle cycle ended (queries exhausted)`);
       state.active = false;
       return;
     }
     state.settleTimer = setTimeout(() => {
       state.settleTimer = undefined;
       this.settleStep(address, state).catch((err) => {
-        this.log(`Bus monitor settle failed for ${address}: ${err instanceof Error ? err.message : err}`);
+        this.log.debug(`settle failed for ${address}: ${err instanceof Error ? err.message : err}`);
       });
     }, this.settleIntervalMs);
   }
@@ -234,9 +259,11 @@ export class BusMonitor {
     const level = await this.queryAndNotify(address, state);
     if (level !== undefined && level === previous) {
       // Stable across two consecutive readings — the fade (if any) is done.
+      this.log.debug(`addr=${address} settled at level=${level}`);
       state.active = false;
       return;
     }
+    this.log.debug(`addr=${address} settle reading=${level} (prev=${previous}), ${state.settleQueriesLeft} left`);
     this.scheduleSettle(address, state);
   }
 
@@ -248,6 +275,7 @@ export class BusMonitor {
     }
     state.lastReading = level;
     if (level !== state.lastNotified) {
+      this.log.debug(`addr=${address} level ${state.lastNotified ?? '?'} -> ${level} (notifying)`);
       state.lastNotified = level;
       this.notify(address, level);
     }
@@ -259,7 +287,7 @@ export class BusMonitor {
       try {
         listener(address, level);
       } catch (err) {
-        this.log(`Bus monitor listener failed: ${err instanceof Error ? err.message : err}`);
+        this.log.debug(`listener failed: ${err instanceof Error ? err.message : err}`);
       }
     }
   }
@@ -270,6 +298,7 @@ export class BusMonitor {
       return; // A slow sweep outlasted the interval — skip this tick.
     }
     this.pollRunning = true;
+    this.log.debug(`fallback poll sweep over ${this.devices.length} device(s)`);
     try {
       for (const device of this.devices) {
         if (this.stopped) {
@@ -277,6 +306,7 @@ export class BusMonitor {
         }
         const state = this.stateFor(device.address);
         if (state.active || state.debounceTimer) {
+          this.log.debug(`addr=${device.address} poll skipped (event path active)`);
           continue; // The event path is already on it.
         }
         await this.queryAndNotify(device.address, state);

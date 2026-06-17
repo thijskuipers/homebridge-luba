@@ -8,6 +8,7 @@ import { DaliGateway } from '../src/gateway/daliGateway.js';
 import { BusMonitor, BusMonitorOptions } from '../src/gateway/busMonitor.js';
 import { DiscoveredDevice } from '../src/gateway/daliDevice.js';
 import { DaliDeviceType, DaliOpcode } from '../src/dali/commands.js';
+import { NO_OP_LOGGER } from '../src/logging.js';
 import { answerEvent, decodeOne, FakeLink, receivedFrameEvent } from './fakeLink.js';
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -34,7 +35,7 @@ function makeMonitor(
   const link = new FakeLink();
   const transport = new LubaTransport(link);
   const gateway = new DaliGateway(transport);
-  const monitor = new BusMonitor(transport, gateway, devices, () => {}, { ...FAST, ...options });
+  const monitor = new BusMonitor(transport, gateway, devices, NO_OP_LOGGER, { ...FAST, ...options });
   const levels: [number, number][] = [];
   monitor.onLevel((address, level) => levels.push([address, level]));
   return { link, monitor, levels };

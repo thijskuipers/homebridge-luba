@@ -10,8 +10,9 @@ reference/
 # npm pack / bundle build artifacts
 *.tgz
 
-# Local-only deploy skill (contains VM infra details — keep out of public repo).
+# Local-only VM skills (contain VM infra details — keep out of public repo).
 .claude/skills/deploy-to-vm/
+.claude/skills/toggle-vm-debug/
 
 # Transient Claude Code state (locks, etc.) — not part of the project.
 .claude/scheduled_tasks.lock

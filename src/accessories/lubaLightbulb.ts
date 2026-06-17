@@ -14,6 +14,7 @@ import { LubaAccessory } from './lubaAccessory.js';
 import { LevelMapper, makeLevelMapper } from './brightness.js';
 import { OnOffBehavior } from './onOffBehavior.js';
 import { OptimisticTarget } from './optimistic.js';
+import { scoped } from '../logging.js';
 
 /** HomeKit brightness shown after ON AND STEP UP from off (turns on at device min = 1%). */
 const STEP_UP_BRIGHTNESS_PERCENT = 1;
@@ -23,7 +24,7 @@ export class LubaLightbulbAccessory extends LubaAccessory {
   private service!: Service;
 
   /** Holds the slider at the value the user set, ignoring our own fade re-reads. */
-  private readonly optimistic = new OptimisticTarget();
+  private readonly optimistic: OptimisticTarget;
 
   /** Cached HomeKit-facing state. */
   private on = false;
@@ -37,6 +38,11 @@ export class LubaLightbulbAccessory extends LubaAccessory {
   ) {
     super(platform, accessory, device);
     this.mapper = makeLevelMapper(device.levelRange);
+    this.optimistic = new OptimisticTarget(
+      undefined,
+      undefined,
+      scoped(platform.log, `optim:dev${device.address}`),
+    );
     this.configureDevice();
   }
 
@@ -69,6 +75,9 @@ export class LubaLightbulbAccessory extends LubaAccessory {
         if (level > 0) {
           this.brightness = this.mapper.levelToPercent(level);
         }
+        this.platform.log.debug(
+          `[dev${this.device.address}] seed level=${level} on=${this.on} brightness=${this.brightness}%`,
+        );
         this.service.updateCharacteristic(this.platform.Characteristic.On, this.on);
         this.service.updateCharacteristic(this.platform.Characteristic.Brightness, this.brightness);
       }
@@ -86,6 +95,7 @@ export class LubaLightbulbAccessory extends LubaAccessory {
    */
   updateFromBus(level: number): void {
     const percent = level > 0 ? this.mapper.levelToPercent(level) : 0;
+    this.platform.log.debug(`[dev${this.device.address}] bus update level=${level} (${percent}%)`);
     // Ignore the fade re-reads our own command triggers until they reach the
     // target; always apply reads with no pending target (external changes).
     if (!this.optimistic.accept(percent)) {
@@ -99,6 +109,7 @@ export class LubaLightbulbAccessory extends LubaAccessory {
 
   private async setOn(value: CharacteristicValue): Promise<void> {
     const on = value as boolean;
+    this.platform.log.debug(`[dev${this.device.address}] HomeKit set On=${on}`);
     this.on = on;
     try {
       await (on ? this.sendOn() : this.sendOff());
@@ -168,6 +179,7 @@ export class LubaLightbulbAccessory extends LubaAccessory {
 
   private async setBrightness(value: CharacteristicValue): Promise<void> {
     const percent = value as number;
+    this.platform.log.debug(`[dev${this.device.address}] HomeKit set Brightness=${percent}%`);
     this.brightness = percent;
     this.optimistic.expect(percent);
     // Changing brightness can switch the light on or off, and HomeKit clients
