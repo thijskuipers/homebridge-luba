@@ -8,6 +8,21 @@ Nothing has been published to npm yet (the project is pre-release while hardware
 end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
 make each change traceable in the Homebridge logs.
 
+## [0.3.8] – 2026-06-17
+
+### Changed
+- **Temporarily-unavailable devices are no longer removed immediately.** Discovery
+  runs only at startup, so a device that briefly fails to answer (powered down,
+  mid-update, off the bus) used to be unregistered at once — discarding the end
+  user's HomeKit room, name and automations. Now such a device is kept and shown as
+  **"No Response"** in HomeKit (via `SERVICE_COMMUNICATION_FAILURE`), with a warning
+  logged. It is restored automatically if it reappears in a later startup discovery,
+  and only unregistered once it has been missing longer than the new
+  `removeMissingAfterDays` grace window (default `7`; `0` restores the previous
+  immediate-removal behavior). New pure helper `accessories/missingReconcile.ts`
+  (`classifyMissing`) holds the keep/remove decision; `accessories/unavailableAccessory.ts`
+  attaches the "No Response" handlers. Applies to both device and group accessories.
+
 ## [0.3.7] – 2026-06-17
 
 ### Added

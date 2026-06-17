@@ -20,6 +20,8 @@ import { createAccessory, createGroupAccessory, TypeOverride } from './accessori
 import { LubaAccessory } from './accessories/lubaAccessory.js';
 import { LubaGroupLightbulb } from './accessories/lubaGroupLightbulb.js';
 import { resolveOnOffBehavior } from './accessories/onOffBehavior.js';
+import { markUnavailable } from './accessories/unavailableAccessory.js';
+import { classifyMissing } from './accessories/missingReconcile.js';
 import { DaliDeviceType, MAX_SHORT_ADDRESS, MIN_SHORT_ADDRESS } from './dali/commands.js';
 import { scoped } from './logging.js';
 
@@ -51,6 +53,7 @@ interface LubaPlatformConfig extends PlatformConfig {
   defaultOnLevel?: number;
   busMonitor?: boolean;
   pollIntervalSeconds?: number;
+  removeMissingAfterDays?: number;
   hideGroupedMembers?: boolean;
   devices?: DeviceConfig[];
   groups?: GroupConfig[];
@@ -63,16 +66,28 @@ const BUS_POWERUP_DELAY_MS = 2500;
 const DEFAULT_POLL_INTERVAL_SECONDS = 60;
 const MS_PER_SECOND = 1000;
 
+/**
+ * How long a device absent from startup discovery is kept (shown as "No Response")
+ * before it is unregistered. Gives the admin time to recover it without losing the
+ * end user's HomeKit config. 0 removes missing devices immediately.
+ */
+const DEFAULT_REMOVE_MISSING_DAYS = 7;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
 interface DeviceContext {
   address: number;
   deviceTypes: DaliDeviceType[];
   displayName: string;
+  /** ISO timestamp of when this device first went missing; absent while present. */
+  missingSince?: string;
 }
 
 interface GroupContext {
   group: number;
   memberAddresses: number[];
   displayName: string;
+  /** ISO timestamp of when this group first went missing; absent while present. */
+  missingSince?: string;
 }
 
 /** What the bus monitor routes level updates to: individual accessories and groups. */
@@ -333,13 +348,38 @@ export class LubaPlatform implements DynamicPlatformPlugin {
       groupOverrides,
     );
 
-    // Prune cached accessories (device or group) no longer present on the bus.
+    // Reconcile cached accessories (device or group) absent from this discovery.
+    // Rather than dropping them immediately — which would lose the end user's room,
+    // name and automations on one flaky bus moment — keep them as "No Response" and
+    // only unregister once they've been missing past the grace window.
+    const graceDays = this.config.removeMissingAfterDays ?? DEFAULT_REMOVE_MISSING_DAYS;
+    const graceMs = graceDays * MS_PER_DAY;
+    const now = Date.now();
     for (const [uuid, accessory] of this.accessories) {
-      if (!activeUuids.has(uuid)) {
-        this.log.info(`Removing stale accessory "${accessory.displayName}"`);
+      if (activeUuids.has(uuid)) {
+        continue;
+      }
+      const context = accessory.context as DeviceContext | GroupContext;
+      const decision = classifyMissing(context.missingSince, now, graceMs);
+      if (decision.action === 'remove') {
+        this.log.info(
+          `Removing "${accessory.displayName}": not found on the bus` +
+            (graceMs > 0 ? ` for over ${graceDays} day(s)` : ''),
+        );
         this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
         this.accessories.delete(uuid);
+        continue;
       }
+      if (context.missingSince !== decision.missingSince) {
+        context.missingSince = decision.missingSince;
+        this.api.updatePlatformAccessories([accessory]);
+        this.log.warn(
+          `"${accessory.displayName}" not found on the bus — keeping it as "No Response". ` +
+            `It will be removed if still missing after ${graceDays} day(s); recover the device ` +
+            'and restart Homebridge to restore it.',
+        );
+      }
+      markUnavailable(this, accessory);
     }
 
     return { byAddress, groupsByMember };

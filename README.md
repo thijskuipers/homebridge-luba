@@ -93,6 +93,7 @@ Configure via the Homebridge UI, or add a platform block to `config.json`:
 | `internalBusPower` | Enable the DALI-2 USB's built-in 30 mA bus power supply at startup. See below. |
 | `busMonitor`       | Watch the bus for commands from other DALI controllers and update HomeKit. Defaults to `true`. See below. |
 | `pollIntervalSeconds` | Safety-net re-query of every device's level (default `60`; `0` disables polling). |
+| `removeMissingAfterDays` | Grace period before a device that stops answering at startup is removed (default `7`; `0` removes immediately). See [Temporarily unavailable devices](#temporarily-unavailable-devices). |
 | `defaultOffMode`   | How HomeKit "off" is sent to all devices: `off` (DALI OFF, default) or `level0`. See below. |
 | `defaultOnMode`    | How HomeKit "on" is sent to all devices: `lastActiveLevel` (default), `recallMax`, `recallMin`, `level`, or `onAndStepUp`. See below. |
 | `defaultOnLevel`   | Brightness percent (1–100) used when the on mode is `level`. Defaults to `100`. |
@@ -187,6 +188,19 @@ don't trigger redundant reads.
 As a safety net, every device is also re-read periodically
 (`pollIntervalSeconds`, default every 60 s) in case an event was missed. Set it
 to `0` to disable polling, or set `busMonitor: false` to rely on polling alone.
+
+### Temporarily unavailable devices
+
+Discovery runs once at startup. If a device fails to answer then — because it is
+powered down, mid-firmware-update, or briefly off the bus — it is **not** removed
+straight away, which would otherwise discard the room, name and automations you
+set up for it in the Home app. Instead the accessory is kept and shown as
+**"No Response"** in HomeKit, and a warning is logged.
+
+Recover the device and restart Homebridge (or the child bridge) and it is restored
+automatically. If it is still missing `removeMissingAfterDays` days later (default
+`7`), it is finally unregistered. Set `removeMissingAfterDays: 0` to remove missing
+devices immediately on the next restart instead.
 
 ### DALI bus power
 
