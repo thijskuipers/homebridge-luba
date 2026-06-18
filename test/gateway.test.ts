@@ -231,6 +231,76 @@ test('getGroupControl drives a group via group-addressed frames', async () => {
   assert.deepEqual(link.lastWrite().data, [0, 0x01, 0x85, DaliOpcode.OnAndStepUp]);
 });
 
+/**
+ * Install a responder that answers READ MEMORY LOCATION queries with successive
+ * bytes of `mb0` (the memory-bank-0 identity span starting at offset 0x03). DTR0/DTR1
+ * special-command sends are fire-and-forget and need no answer.
+ */
+function respondWithMemoryBank0(link: FakeLink, mb0: number[]): void {
+  let index = 0;
+  link.responder = (frame) => {
+    if (frame.data[3] === DaliOpcode.ReadMemoryLocation) {
+      link.emit(answerEvent(mb0[index++] ?? 0));
+    }
+  };
+}
+
+test('queryIdentity reads and parses memory bank 0', async () => {
+  const { link, gateway } = makeGateway();
+  // span 0x03..0x14: GTIN(6) firmware(2) serial(8) hardware(2)
+  const mb0 = [
+    0, 0, 0, 0, 0, 10, // GTIN -> "10"
+    1, 4, // firmware -> "1.4"
+    0, 0, 0, 0, 0, 0, 0, 42, // serial -> "42"
+    2, 1, // hardware -> "2.1"
+  ];
+  respondWithMemoryBank0(link, mb0);
+  assert.deepEqual(await gateway.queryIdentity(5), {
+    gtin: '10',
+    firmwareVersion: '1.4',
+    serialNumber: '42',
+    hardwareVersion: '2.1',
+  });
+});
+
+test('queryIdentity returns undefined when memory bank 0 is unreadable', async () => {
+  const { link, gateway } = makeGateway();
+  link.responder = () => link.emit(noAnswerEvent());
+  assert.equal(await gateway.queryIdentity(5), undefined);
+});
+
+test('queryIdentity treats all-0xff fields as absent', async () => {
+  const { link, gateway } = makeGateway();
+  const mb0 = [
+    0, 0, 0, 0, 0, 7, // GTIN -> "7"
+    2, 0, // firmware -> "2.0"
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, // serial unimplemented -> absent
+    0xff, 0xff, // hardware unimplemented -> absent
+  ];
+  respondWithMemoryBank0(link, mb0);
+  assert.deepEqual(await gateway.queryIdentity(5), { gtin: '7', firmwareVersion: '2.0' });
+});
+
+test('discover with readIdentity:false issues no READ MEMORY LOCATION', async () => {
+  const { link, gateway } = makeGateway();
+  const opcodes: number[] = [];
+  link.responder = (frame) => {
+    opcodes.push(frame.data[3]);
+    const opcode = frame.data[3];
+    if (opcode === DaliOpcode.QueryControlGearPresent) {
+      return link.emit((frame.data[2] >> 1) === 1 ? answerEvent(0xff) : noAnswerEvent());
+    }
+    if (opcode === DaliOpcode.QueryDeviceType) {
+      return link.emit(answerEvent(DaliDeviceType.Led));
+    }
+    return link.emit(answerEvent(0));
+  };
+  const found = await gateway.discover({ readIdentity: false });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].identity, undefined);
+  assert.ok(!opcodes.includes(DaliOpcode.ReadMemoryLocation));
+});
+
 test('isDaliAnswer matches only event-type-1 EVENT MESSAGEs', () => {
   assert.equal(isDaliAnswer({ command: LubaCommand.EventMessage, data: [0, 0, 0, 0x48] }), true);
   // wrong command

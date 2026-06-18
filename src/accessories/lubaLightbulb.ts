@@ -11,6 +11,7 @@ import type { CharacteristicValue, PlatformAccessory, Service } from 'homebridge
 import { DaliDevice } from '../gateway/daliDevice.js';
 import { LubaPlatform } from '../platform.js';
 import { LubaAccessory } from './lubaAccessory.js';
+import { IdentityOverride } from './accessoryServices.js';
 import { LevelMapper, makeLevelMapper } from './brightness.js';
 import { OnOffBehavior } from './onOffBehavior.js';
 import { OptimisticTarget } from './optimistic.js';
@@ -35,8 +36,9 @@ export class LubaLightbulbAccessory extends LubaAccessory {
     accessory: PlatformAccessory,
     device: DaliDevice,
     private readonly behavior: OnOffBehavior,
+    identityOverride?: IdentityOverride,
   ) {
-    super(platform, accessory, device);
+    super(platform, accessory, device, identityOverride);
     this.mapper = makeLevelMapper(device.levelRange);
     this.optimistic = new OptimisticTarget(
       undefined,
@@ -49,7 +51,7 @@ export class LubaLightbulbAccessory extends LubaAccessory {
   protected configureDevice(): void {
     const { Characteristic } = this.platform;
 
-    this.configureInfo('DALI Control Gear');
+    this.configureInfo('DALI');
 
     this.service = this.acquireService(this.platform.Service.Lightbulb);
     this.service.setCharacteristic(Characteristic.Name, this.accessory.displayName);

@@ -8,13 +8,14 @@ import type { PlatformAccessory, Service, WithUUID } from 'homebridge';
 
 import { DaliDevice } from '../gateway/daliDevice.js';
 import { LubaPlatform } from '../platform.js';
-import { acquireService, configureInfo } from './accessoryServices.js';
+import { acquireService, buildAccessoryInfo, configureInfo, IdentityOverride } from './accessoryServices.js';
 
 export abstract class LubaAccessory {
   protected constructor(
     protected readonly platform: LubaPlatform,
     protected readonly accessory: PlatformAccessory,
     protected readonly device: DaliDevice,
+    protected readonly identityOverride?: IdentityOverride,
   ) {}
 
   /** Subclass composition entry point — wire up HAP services/characteristics. */
@@ -27,9 +28,16 @@ export abstract class LubaAccessory {
    */
   updateFromBus(_level: number): void {}
 
-  /** Populate the AccessoryInformation service. */
-  protected configureInfo(model: string): void {
-    configureInfo(this.platform, this.accessory, model, `DALI-${this.device.address}`);
+  /** Populate the AccessoryInformation service from the device's discovered identity. */
+  protected configureInfo(baseModel: string): void {
+    const info = buildAccessoryInfo(
+      baseModel,
+      this.device.deviceTypes,
+      `DALI-${this.device.address}`,
+      this.device.identity,
+      this.identityOverride,
+    );
+    configureInfo(this.platform, this.accessory, info);
   }
 
   /** Get the accessory's service of the given type, adding it if missing. */

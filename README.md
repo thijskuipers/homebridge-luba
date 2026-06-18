@@ -14,6 +14,8 @@ each light to Apple HomeKit.
 - **Live bus monitoring:** changes made by other DALI controllers (wall dimmers,
   scene panels) appear in HomeKit within a couple of seconds, with a slow
   fallback poll as a safety net.
+- **Real device identity:** each accessory's serial number, firmware/hardware
+  version and model are read from the device (DALI memory bank 0) at discovery.
 - Per-address and per-group name overrides and exclusions.
 - Serial port auto-detection with manual override.
 
@@ -98,6 +100,7 @@ Configure via the Homebridge UI, or add a platform block to `config.json`:
 | `defaultOnMode`    | How HomeKit "on" is sent to all devices: `lastActiveLevel` (default), `recallMax`, `recallMin`, `level`, or `onAndStepUp`. See below. |
 | `defaultOnLevel`   | Brightness percent (1–100) used when the on mode is `level`. Defaults to `100`. |
 | `hideGroupedMembers` | Hide the individual member lights of any exposed group, so only the group tile appears. Defaults to `false`. |
+| `queryDeviceInfo`  | Read each device's identity (serial number, firmware/hardware version, GTIN) from DALI memory bank 0 at discovery and show it on the HomeKit accessory. Defaults to `true`. See [Device identity](#device-identity). |
 | `devices`          | Optional per-address overrides — see [Device overrides](#device-overrides). |
 | `groups`           | Optional per-group overrides — see [Group overrides](#group-overrides). |
 
@@ -110,6 +113,8 @@ auto-detected types. Each entry supports:
 |-----------|-------------|
 | `address` | **Required.** The DALI short address (0–63) this entry applies to. |
 | `name`    | HomeKit accessory name. Defaults to `DALI Device <address>`. |
+| `manufacturer` | HomeKit Manufacturer. Defaults to `Unknown` (a DALI device's maker can't be read from the bus). |
+| `model`   | HomeKit Model. Defaults to the device type plus the GTIN read from the device, e.g. `DALI (DT6) · GTIN 9008390123456`. |
 | `type`    | `auto` (default, use the DALI device type reported by the device), `light` (dimmable Lightbulb) or `switch` (relay). Override only if a device misreports its type. |
 | `offMode` | Per-device off command: `default` (use `defaultOffMode`), `off`, or `level0`. See below. |
 | `onMode`  | Per-device on command: `default` (use `defaultOnMode`), `lastActiveLevel`, `recallMax`, `recallMin`, `level`, or `onAndStepUp`. See below. |
@@ -143,10 +148,31 @@ on/off defaults. Each entry supports:
 |-----------|-------------|
 | `group`   | **Required.** The DALI group number (0–15) this entry applies to. |
 | `name`    | HomeKit accessory name. Defaults to `DALI Group <group>`. |
+| `manufacturer` | HomeKit Manufacturer. Defaults to `Unknown`. |
+| `model`   | HomeKit Model. Defaults to `DALI Group`. |
 | `offMode` | Per-group off command: `default` (use `defaultOffMode`), `off`, or `level0`. |
 | `onMode`  | Per-group on command: `default` (use `defaultOnMode`), `lastActiveLevel`, `recallMax`, `recallMin`, `level`, or `onAndStepUp`. |
 | `onLevel` | Brightness percent (1–100) used when this group's on mode is `level`. Falls back to `defaultOnLevel`. |
 | `exclude` | Set `true` to hide this group from HomeKit entirely. |
+
+### Device identity
+
+At discovery the plugin reads each device's **DALI memory bank 0** (IEC 62386-102)
+and shows the real values on the HomeKit accessory's *Information* screen:
+
+- **Serial Number** — the device's unique identification number (falls back to
+  `DALI-<address>` when the device doesn't report one).
+- **Firmware** and **Hardware** revision — `major.minor`, when reported.
+- **Model** — the discovered DALI device type(s) plus the device's **GTIN**, e.g.
+  `DALI (DT6) · GTIN 9008390123456`. The GTIN identifies the *product*,
+  not the maker.
+- **Manufacturer** — defaults to `Unknown`: a DALI device's maker name can't be
+  derived from the bus offline. Set the `manufacturer` (and `model`) override on a
+  `devices`/`groups` entry to show real names for gear you recognise.
+
+This uses ordinary DALI reads (`READ MEMORY LOCATION`), reads degrade gracefully when
+a device doesn't implement memory bank 0, and can be turned off entirely with
+`queryDeviceInfo: false` (e.g. to speed up discovery).
 
 ### On/Off command variants
 

@@ -8,6 +8,25 @@ Nothing has been published to npm yet (the project is pre-release while hardware
 end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
 make each change traceable in the Homebridge logs.
 
+## [0.4.1] – 2026-06-18
+
+### Added
+- **Real device identity on each HomeKit accessory.** Discovery now reads every
+  device's **DALI memory bank 0** (IEC 62386-102) and populates the accessory's
+  *Information* screen with the device-unique **Serial Number**, **Firmware** and
+  **Hardware** revisions, and a **Model** built from the discovered device type(s)
+  plus the device's **GTIN** (e.g. `DALI (DT6) · GTIN 9008390123456`) — kept short so
+  it isn't truncated in the iOS Home app.
+  Manufacturer now defaults to `Unknown` (a DALI device's maker can't be read from
+  the bus) instead of the previous hardcoded `Lunatone`. Reading uses pure DALI
+  `READ MEMORY LOCATION` (DTR0/DTR1 + opcode `0xC5`, cross-checked against
+  python-dali) over the existing query path; it degrades gracefully (synthetic
+  `DALI-<address>` serial) when a device doesn't implement memory bank 0.
+- **`manufacturer` / `model` overrides** on `devices` and `groups` config entries,
+  to show real names for gear you recognise.
+- **`queryDeviceInfo` option** (default `true`) to disable the memory-bank reads, and
+  `scripts/probe.ts` now dumps each device's identity for hardware verification.
+
 ## [0.3.9] – 2026-06-18
 
 ### Changed

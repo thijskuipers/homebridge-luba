@@ -7,9 +7,10 @@ import {
   encodeDapc,
   encodeGroupCommand,
   encodeGroupDapc,
+  encodeSpecialCommand,
   isLevelChangingFrame,
 } from '../src/dali/codec.js';
-import { DaliOpcode } from '../src/dali/commands.js';
+import { DaliOpcode, DaliSpecialCommand } from '../src/dali/commands.js';
 
 test('encodeDapc sets the address byte to addr<<1 and carries the level', () => {
   assert.deepEqual(encodeDapc(5, 254), [0x0a, 0xfe]);
@@ -21,6 +22,14 @@ test('encodeCommand sets the low bit of the address byte and carries the opcode'
   assert.deepEqual(encodeCommand(5, DaliOpcode.QueryActualLevel), [0x0b, 0xa0]);
   assert.deepEqual(encodeCommand(0, DaliOpcode.Off), [0x01, 0x00]);
   assert.deepEqual(encodeCommand(63, DaliOpcode.GoToLastActiveLevel), [0x7f, 0x0a]);
+});
+
+test('encodeSpecialCommand puts the selector in the address byte and value in the data byte', () => {
+  // Verified against python-dali: DTR0 = [0xa3, value], DTR1 = [0xc3, value].
+  assert.deepEqual(encodeSpecialCommand(DaliSpecialCommand.Dtr0, 0x09), [0xa3, 0x09]);
+  assert.deepEqual(encodeSpecialCommand(DaliSpecialCommand.Dtr1, 0), [0xc3, 0x00]);
+  // values are masked to a byte
+  assert.deepEqual(encodeSpecialCommand(DaliSpecialCommand.Dtr0, 0x1ff), [0xa3, 0xff]);
 });
 
 test('encoders reject out-of-range short addresses', () => {
