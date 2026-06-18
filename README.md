@@ -213,6 +213,10 @@ discovers zero devices and logs a bus-voltage error.
 - If you already have an **external DALI power supply**, leave it `false`.
   **Never** run two bus power supplies at once.
 
+The setting is authoritative in both directions: the adapter remembers the bus-power
+bit across restarts, so `internalBusPower: false` actively **turns the integrated
+supply off** at startup (undoing a previous `true`), not merely "don't enable it".
+
 ### Child bridge
 
 Running this plugin in a [child bridge](https://github.com/homebridge/homebridge/wiki/Child-Bridges)
@@ -260,6 +264,8 @@ To probe a real device without Homebridge:
 npx tsx scripts/probe.ts /dev/ttyACM0
 # add --enable-bus-power if the bus has no external power supply:
 npx tsx scripts/probe.ts /dev/ttyACM0 --enable-bus-power
+# or --disable-bus-power to turn the integrated supply back off:
+npx tsx scripts/probe.ts /dev/ttyACM0 --disable-bus-power
 # watch and decode DALI frames sent by other controllers on the bus:
 npx tsx scripts/probe.ts /dev/ttyACM0 --monitor
 ```

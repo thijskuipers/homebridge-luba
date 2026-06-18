@@ -28,7 +28,7 @@
         "title": "Use DALI-2 USB integrated bus power",
         "type": "boolean",
         "default": false,
-        "description": "Enable the DALI-2 USB's built-in 30mA bus power supply at startup. Enable ONLY if there is no separate DALI bus power supply on the line — two active supplies will conflict."
+        "description": "Enable the DALI-2 USB's built-in 30mA bus power supply at startup. Enable ONLY if there is no separate DALI bus power supply on the line — two active supplies will conflict. When false (the default), the integrated supply is actively turned off at startup, so this setting is authoritative in both directions (the device otherwise remembers it across restarts)."
       },
       "busMonitor": {
         "title": "React to other DALI controllers",

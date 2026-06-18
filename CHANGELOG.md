@@ -8,6 +8,21 @@ Nothing has been published to npm yet (the project is pre-release while hardware
 end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
 make each change traceable in the Homebridge logs.
 
+## [0.3.9] – 2026-06-18
+
+### Changed
+- **`internalBusPower` is now authoritative in both directions.** The DALI-2 USB
+  remembers its integrated bus-power bit across restarts, so once enabled the supply
+  stayed on even after setting the config back to `false`. The plugin now actively
+  **turns the integrated supply off** at startup when `internalBusPower` is false
+  (the default), so config fully controls it. The probe gains a matching
+  `--disable-bus-power` flag alongside `--enable-bus-power`.
+
+### Fixed
+- **`scripts/probe.ts` crashed on startup** (`this.log.debug is not a function`):
+  it passed a bare callback where `LubaTransport` now expects a `Logger`. It now
+  passes a console-backed `Logger`, so the hardware smoke test runs again.
+
 ## [0.3.8] – 2026-06-17
 
 ### Changed
