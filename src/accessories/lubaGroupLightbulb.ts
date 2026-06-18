@@ -12,7 +12,7 @@ import type { CharacteristicValue, PlatformAccessory, Service } from 'homebridge
 
 import { DaliGroup, aggregateGroupLevel } from '../gateway/daliGroup.js';
 import { LubaPlatform } from '../platform.js';
-import { acquireService, configureInfo } from './accessoryServices.js';
+import { acquireService, buildAccessoryInfo, configureInfo, IdentityOverride } from './accessoryServices.js';
 import { LevelMapper, makeLevelMapper } from './brightness.js';
 import { OnOffBehavior } from './onOffBehavior.js';
 import { OptimisticTarget } from './optimistic.js';
@@ -40,6 +40,7 @@ export class LubaGroupLightbulb {
     private readonly accessory: PlatformAccessory,
     private readonly group: DaliGroup,
     private readonly behavior: OnOffBehavior,
+    private readonly identityOverride?: IdentityOverride,
   ) {
     this.mapper = makeLevelMapper(group.levelRange);
     this.optimistic = new OptimisticTarget(
@@ -53,7 +54,14 @@ export class LubaGroupLightbulb {
   private configureDevice(): void {
     const { Characteristic } = this.platform;
 
-    configureInfo(this.platform, this.accessory, 'DALI Group', `DALI-group-${this.group.group}`);
+    const info = buildAccessoryInfo(
+      'DALI Group',
+      [],
+      `DALI-group-${this.group.group}`,
+      undefined,
+      this.identityOverride,
+    );
+    configureInfo(this.platform, this.accessory, info);
 
     this.service = acquireService(this.accessory, this.platform.Service.Lightbulb);
     this.service.setCharacteristic(Characteristic.Name, this.accessory.displayName);

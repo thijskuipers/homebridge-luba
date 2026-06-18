@@ -76,12 +76,21 @@ async function main(): Promise<void> {
       `[${devices.map((d) => `${d.address}:${formatDeviceTypes(d.deviceTypes)}`).join(', ')}]`,
   );
 
-  for (const { address, deviceTypes, levelRange } of devices) {
+  for (const { address, deviceTypes, levelRange, identity } of devices) {
     const level = await gateway.queryLevel(address);
     console.log(
       `  addr ${address}: type=${formatDeviceTypes(deviceTypes)}, ` +
         `range=${levelRange.min}-${levelRange.max}, level=${level ?? 'unknown'}`,
     );
+    if (identity) {
+      console.log(
+        `    identity: serial=${identity.serialNumber ?? '?'} ` +
+          `fw=${identity.firmwareVersion ?? '?'} hw=${identity.hardwareVersion ?? '?'} ` +
+          `gtin=${identity.gtin ?? '?'}`,
+      );
+    } else {
+      console.log('    identity: memory bank 0 not readable');
+    }
   }
 
   if (monitor) {

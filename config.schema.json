@@ -92,6 +92,12 @@
         "default": false,
         "description": "When a DALI group is exposed, also hide its member lights so only the group tile appears in HomeKit. Off by default — members stay individually controllable alongside the group."
       },
+      "queryDeviceInfo": {
+        "title": "Read device identity from the bus",
+        "type": "boolean",
+        "default": true,
+        "description": "At discovery, read each device's DALI memory bank 0 (serial number, firmware and hardware version, GTIN) and show it on the HomeKit accessory. Adds a few extra queries per device at startup. Turn off if discovery is slow or a device misbehaves when its memory bank is read."
+      },
       "devices": {
         "title": "Device Overrides",
         "type": "array",
@@ -109,6 +115,16 @@
             "name": {
               "title": "Name",
               "type": "string"
+            },
+            "manufacturer": {
+              "title": "Manufacturer",
+              "type": "string",
+              "description": "Override the HomeKit Manufacturer for this device. Defaults to 'Unknown' (a DALI device's maker can't be read from the bus)."
+            },
+            "model": {
+              "title": "Model",
+              "type": "string",
+              "description": "Override the HomeKit Model for this device. Defaults to the device type plus GTIN read from the device."
             },
             "type": {
               "title": "Device Type",
@@ -181,6 +197,16 @@
             "name": {
               "title": "Name",
               "type": "string"
+            },
+            "manufacturer": {
+              "title": "Manufacturer",
+              "type": "string",
+              "description": "Override the HomeKit Manufacturer for this group. Defaults to 'Unknown'."
+            },
+            "model": {
+              "title": "Model",
+              "type": "string",
+              "description": "Override the HomeKit Model for this group. Defaults to 'DALI Group'."
             },
             "offMode": {
               "title": "Off Command",

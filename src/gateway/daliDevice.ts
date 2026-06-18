@@ -43,6 +43,23 @@ export interface DaliControl {
   getLevel(): Promise<number | undefined>;
 }
 
+/**
+ * Per-device identity read from DALI memory bank 0 (IEC 62386-102) at discovery.
+ * Every field is optional: gear that doesn't implement bank 0, or a field that reads
+ * back as "not implemented", is simply absent. Values are pre-formatted strings,
+ * ready to drop into the HomeKit AccessoryInformation service.
+ */
+export interface DeviceIdentity {
+  /** Global Trade Item Number — identifies the product/model (not the unit). */
+  gtin?: string;
+  /** Device-unique identification / serial number. */
+  serialNumber?: string;
+  /** Firmware version, formatted "major.minor". */
+  firmwareVersion?: string;
+  /** Hardware version, formatted "major.minor". */
+  hardwareVersion?: string;
+}
+
 /** A discovered DALI device: its facts (no live control handle). */
 export interface DiscoveredDevice {
   address: number;
@@ -62,6 +79,12 @@ export interface DiscoveredDevice {
    * poll covers that.
    */
   groups: number;
+  /**
+   * Identity read from memory bank 0 at discovery (GTIN, serial, firmware/hardware
+   * version). Absent when the gear doesn't implement bank 0 or identity reads were
+   * disabled. The accessory layer falls back to a synthetic serial when absent.
+   */
+  identity?: DeviceIdentity;
 }
 
 /** A discovered device plus its control handle — what an accessory is built from. */

@@ -10,6 +10,7 @@ import { DaliDeviceType } from '../dali/commands.js';
 import { DaliDevice } from '../gateway/daliDevice.js';
 import { DaliGroup } from '../gateway/daliGroup.js';
 import { LubaPlatform } from '../platform.js';
+import { IdentityOverride } from './accessoryServices.js';
 import { LubaAccessory } from './lubaAccessory.js';
 import { LubaGroupLightbulb } from './lubaGroupLightbulb.js';
 import { LubaLightbulbAccessory } from './lubaLightbulb.js';
@@ -64,6 +65,7 @@ export function createAccessory(
   device: DaliDevice,
   behavior: OnOffBehavior,
   override?: TypeOverride,
+  identityOverride?: IdentityOverride,
 ): LubaAccessory {
   const kind = accessoryKindForDevice(device.deviceTypes, override);
   switch (kind) {
@@ -75,10 +77,10 @@ export function createAccessory(
         `DALI ${device.address}: switch/relay accessories are not implemented yet; ` +
           'exposing it as a Lightbulb for now.',
       );
-      return new LubaLightbulbAccessory(platform, accessory, device, behavior);
+      return new LubaLightbulbAccessory(platform, accessory, device, behavior, identityOverride);
     case AccessoryKind.Lightbulb:
     default:
-      return new LubaLightbulbAccessory(platform, accessory, device, behavior);
+      return new LubaLightbulbAccessory(platform, accessory, device, behavior, identityOverride);
   }
 }
 
@@ -88,6 +90,7 @@ export function createGroupAccessory(
   accessory: PlatformAccessory,
   group: DaliGroup,
   behavior: OnOffBehavior,
+  identityOverride?: IdentityOverride,
 ): LubaGroupLightbulb {
-  return new LubaGroupLightbulb(platform, accessory, group, behavior);
+  return new LubaGroupLightbulb(platform, accessory, group, behavior, identityOverride);
 }

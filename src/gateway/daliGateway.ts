@@ -6,18 +6,35 @@
  */
 import { LubaCommand } from '../luba/commands.js';
 import { LubaTransport } from '../luba/transport.js';
-import { encodeCommand, encodeDapc, encodeGroupCommand, encodeGroupDapc } from '../dali/codec.js';
+import {
+  encodeCommand,
+  encodeDapc,
+  encodeGroupCommand,
+  encodeGroupDapc,
+  encodeSpecialCommand,
+} from '../dali/codec.js';
 import {
   DaliDeviceType,
   DaliOpcode,
+  DaliSpecialCommand,
   LEVEL_MASK,
   MAX_DEVICE_TYPE_QUERIES,
   MAX_SHORT_ADDRESS,
+  MB0_FIRMWARE_LENGTH,
+  MB0_FIRMWARE_OFFSET,
+  MB0_GTIN_LENGTH,
+  MB0_GTIN_OFFSET,
+  MB0_HARDWARE_LENGTH,
+  MB0_HARDWARE_OFFSET,
+  MB0_SERIAL_LENGTH,
+  MB0_SERIAL_OFFSET,
+  MEMORY_BANK_0,
+  MEMORY_UNIMPLEMENTED,
   MIN_SHORT_ADDRESS,
   MULTIPLE_DEVICE_TYPES,
   NO_MORE_DEVICE_TYPES,
 } from '../dali/commands.js';
-import { DaliControl, DiscoveredDevice, LevelRange } from './daliDevice.js';
+import { DaliControl, DeviceIdentity, DiscoveredDevice, LevelRange } from './daliDevice.js';
 import { DaliGroupControl } from './daliGroup.js';
 import { DaliAnswer, isDaliAnswer, parseDaliAnswer } from './eventMessage.js';
 import { Logger, NO_OP_LOGGER } from '../logging.js';
@@ -40,6 +57,58 @@ const DISCOVERY_TIMEOUT_MS = 150;
 
 /** Width of one QUERY GROUPS answer (groups 0-7 / 8-15 each cover 8 groups). */
 const GROUPS_PER_QUERY = 8;
+
+/**
+ * The contiguous span of memory bank 0 holding the identity fields: from the GTIN
+ * offset through the end of the hardware version. Read in one DTR0-incrementing walk.
+ */
+const MB0_IDENTITY_START = MB0_GTIN_OFFSET;
+const MB0_IDENTITY_END = MB0_HARDWARE_OFFSET + MB0_HARDWARE_LENGTH; // exclusive
+const MB0_IDENTITY_LENGTH = MB0_IDENTITY_END - MB0_IDENTITY_START;
+
+/** Parse big-endian bytes as a decimal string, or undefined if all unimplemented. */
+function parseBigEndianNumber(bytes: number[]): string | undefined {
+  if (bytes.every((b) => b === MEMORY_UNIMPLEMENTED)) {
+    return undefined;
+  }
+  let value = 0n;
+  for (const b of bytes) {
+    value = (value << 8n) | BigInt(b & 0xff);
+  }
+  return value.toString();
+}
+
+/** Parse a [major, minor] pair as "major.minor", or undefined if all unimplemented. */
+function parseVersion(bytes: number[]): string | undefined {
+  if (bytes.every((b) => b === MEMORY_UNIMPLEMENTED)) {
+    return undefined;
+  }
+  return `${bytes[0]}.${bytes[1]}`;
+}
+
+/** Build a DeviceIdentity from the bank-0 identity span (starting at MB0_IDENTITY_START). */
+function parseBank0Identity(bytes: number[]): DeviceIdentity | undefined {
+  const field = (offset: number, length: number): number[] =>
+    bytes.slice(offset - MB0_IDENTITY_START, offset - MB0_IDENTITY_START + length);
+  const identity: DeviceIdentity = {};
+  const gtin = parseBigEndianNumber(field(MB0_GTIN_OFFSET, MB0_GTIN_LENGTH));
+  if (gtin !== undefined) {
+    identity.gtin = gtin;
+  }
+  const serialNumber = parseBigEndianNumber(field(MB0_SERIAL_OFFSET, MB0_SERIAL_LENGTH));
+  if (serialNumber !== undefined) {
+    identity.serialNumber = serialNumber;
+  }
+  const firmwareVersion = parseVersion(field(MB0_FIRMWARE_OFFSET, MB0_FIRMWARE_LENGTH));
+  if (firmwareVersion !== undefined) {
+    identity.firmwareVersion = firmwareVersion;
+  }
+  const hardwareVersion = parseVersion(field(MB0_HARDWARE_OFFSET, MB0_HARDWARE_LENGTH));
+  if (hardwareVersion !== undefined) {
+    identity.hardwareVersion = hardwareVersion;
+  }
+  return Object.keys(identity).length > 0 ? identity : undefined;
+}
 
 export class DaliGateway {
   constructor(
@@ -168,12 +237,88 @@ export class DaliGateway {
   }
 
   /**
+   * Read a device's identity (GTIN, serial, firmware/hardware version) from DALI
+   * memory bank 0. Pure DALI: loads DTR1 = bank 0 and DTR0 = the start offset, then
+   * walks the identity span with READ MEMORY LOCATION (the gear auto-increments
+   * DTR0). Returns undefined — never throws — when the gear doesn't implement bank 0
+   * or stops answering mid-walk, so discovery degrades gracefully.
+   */
+  async queryIdentity(address: number): Promise<DeviceIdentity | undefined> {
+    try {
+      const bytes = await this.readMemoryBank0(address, MB0_IDENTITY_START, MB0_IDENTITY_LENGTH);
+      if (bytes.length < MB0_IDENTITY_LENGTH) {
+        this.log.debug(`addr=${address} memory bank 0 unreadable (${bytes.length} byte(s))`);
+        return undefined;
+      }
+      const identity = parseBank0Identity(bytes);
+      this.log.debug(`addr=${address} identity ${identity ? JSON.stringify(identity) : 'none'}`);
+      return identity;
+    } catch (err) {
+      this.log.debug(
+        `addr=${address} identity read failed: ${err instanceof Error ? err.message : err}`,
+      );
+      return undefined;
+    }
+  }
+
+  /**
+   * Read `count` consecutive bytes of memory bank 0 starting at `firstOffset`,
+   * returning what was read (stops early if the device stops answering).
+   */
+  private async readMemoryBank0(
+    address: number,
+    firstOffset: number,
+    count: number,
+  ): Promise<number[]> {
+    await this.setDtr(DaliSpecialCommand.Dtr1, MEMORY_BANK_0);
+    await this.setDtr(DaliSpecialCommand.Dtr0, firstOffset);
+    const bytes: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const value = await this.readMemoryLocation(address);
+      if (value === undefined) {
+        break;
+      }
+      bytes.push(value);
+    }
+    return bytes;
+  }
+
+  /**
+   * READ MEMORY LOCATION: read the byte at the device's current DTR0 location of the
+   * selected bank (the gear then auto-increments DTR0). Returns the raw byte — 0xff
+   * is a valid value here, not a sentinel — or undefined when the device doesn't
+   * answer.
+   */
+  private async readMemoryLocation(address: number): Promise<number | undefined> {
+    try {
+      const answer = await this.queryCommand(address, DaliOpcode.ReadMemoryLocation);
+      return answer.kind === 'value' ? answer.value : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Load a Data Transfer Register (special command, fire-and-forget). */
+  private setDtr(register: DaliSpecialCommand, value: number): Promise<void> {
+    const [addrByte, dataByte] = encodeSpecialCommand(register, value);
+    return this.transport.send(LubaCommand.Add16BitDaliFrameToTxBuffer, [
+      LINE,
+      MODE_SEND,
+      addrByte,
+      dataByte,
+    ]);
+  }
+
+  /**
    * Discover commissioned control gear by querying CONTROL GEAR PRESENT across
    * every short address. For each present device also reads its device type,
-   * (for dimmable types) its MIN/MAX level, and its group membership. Returns
-   * devices in ascending order.
+   * (for dimmable types) its MIN/MAX level, its group membership, and — unless
+   * `readIdentity` is disabled — its memory-bank-0 identity. Returns devices in
+   * ascending order.
    */
-  async discover(): Promise<DiscoveredDevice[]> {
+  async discover({ readIdentity = true }: { readIdentity?: boolean } = {}): Promise<
+    DiscoveredDevice[]
+  > {
     this.log.debug(`discovery scanning short addresses ${MIN_SHORT_ADDRESS}-${MAX_SHORT_ADDRESS}`);
     const devices: DiscoveredDevice[] = [];
     for (let address = MIN_SHORT_ADDRESS; address <= MAX_SHORT_ADDRESS; address++) {
@@ -199,7 +344,8 @@ export class DaliGateway {
         ? { ...DEFAULT_LEVEL_RANGE }
         : { min: await this.queryMinLevel(address), max: await this.queryMaxLevel(address) };
       const groups = await this.queryGroups(address);
-      devices.push({ address, deviceTypes, levelRange, groups });
+      const identity = readIdentity ? await this.queryIdentity(address) : undefined;
+      devices.push({ address, deviceTypes, levelRange, groups, ...(identity ? { identity } : {}) });
       this.log.debug(
         `discovered addr=${address} types=[${deviceTypes.join(',')}] ` +
           `range=${levelRange.min}-${levelRange.max} groups=0x${groups.toString(16)}`,

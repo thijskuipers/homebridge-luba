@@ -35,11 +35,11 @@ platform / accessories/*  ->  gateway  ->  { dali/codec, luba/transport }  ->  {
 - `src/luba/transport.ts` — sends frames, parses RX stream, serializes ops, correlates request→response.
 - `src/luba/device.ts` — `LubaInterface`: device-level commands (settings/bus power, line status). Not DALI.
 - `src/dali/codec.ts` + `dali/commands.ts` — pure DALI 16-bit frame encoding/decoding + opcodes + `DaliDeviceType`. Knows nothing about LUBA.
-- `src/gateway/daliGateway.ts` — adapter joining DALI↔LUBA; owns discovery (presence + device type + min/max level + group membership). HomeKit-agnostic: speaks raw DALI levels (0–254), never HomeKit %.
+- `src/gateway/daliGateway.ts` — adapter joining DALI↔LUBA; owns discovery (presence + device type + min/max level + group membership + memory-bank-0 identity). HomeKit-agnostic: speaks raw DALI levels (0–254), never HomeKit %. `queryIdentity` reads the device's GTIN/serial/firmware/hardware from **DALI memory bank 0** (pure DALI: DTR1/DTR0 special commands via `encodeSpecialCommand` + `READ MEMORY LOCATION` 0xC5, the gear auto-increments DTR0; opcodes/offsets cross-checked against python-dali). Fail-soft — returns `undefined` when bank 0 isn't implemented.
 - `src/gateway/eventMessage.ts` — parsing of LUBA EVENT MESSAGEs: answers to sent frames (type 1) and DALI frames received from the bus (type 2).
 - `src/gateway/busMonitor.ts` — `BusMonitor`: reacts to other controllers' bus traffic (observe → debounced QUERY ACTUAL LEVEL with settle re-queries for fades; group/broadcast fan-out) plus a slow fallback poll; reports raw levels via `onLevel`.
 - `src/gateway/daliDevice.ts` — the gateway's device model the accessory layer depends on: `DaliControl` (raw on/off/level), `DiscoveredDevice`, `DaliDevice`, `LevelRange`.
-- `src/accessories/` — Homebridge only. `lubaAccessory.ts` (abstract base: `configureInfo`/`acquireService`), per-type subclasses (`lubaLightbulb.ts`), `accessoryFactory.ts` (`accessoryKindForDevice` + `createAccessory`, dispatch on `DaliDeviceType`), `brightness.ts` (per-device %↔level mapper), `onOffBehavior.ts` (resolves the configurable on/off command variants: device override → platform default → built-in default), `missingReconcile.ts` (pure `classifyMissing(missingSince, now, graceMs)` → keep/remove for cached accessories absent from discovery), `unavailableAccessory.ts` (`markUnavailable()` attaches HAP `SERVICE_COMMUNICATION_FAILURE` get/set handlers so a missing device shows as "No Response"). Depend on `gateway`/`DaliDevice`, never on serial/framing.
+- `src/accessories/` — Homebridge only. `lubaAccessory.ts` (abstract base: `configureInfo`/`acquireService`), `accessoryServices.ts` (`buildAccessoryInfo` resolves the AccessoryInformation strings from the device's memory-bank-0 `DeviceIdentity` + per-device `manufacturer`/`model` overrides: Manufacturer defaults to `Unknown`, Model = device type(s) + GTIN, SerialNumber = real identification number or `DALI-<address>`), per-type subclasses (`lubaLightbulb.ts`), `accessoryFactory.ts` (`accessoryKindForDevice` + `createAccessory`, dispatch on `DaliDeviceType`), `brightness.ts` (per-device %↔level mapper), `onOffBehavior.ts` (resolves the configurable on/off command variants: device override → platform default → built-in default), `missingReconcile.ts` (pure `classifyMissing(missingSince, now, graceMs)` → keep/remove for cached accessories absent from discovery), `unavailableAccessory.ts` (`markUnavailable()` attaches HAP `SERVICE_COMMUNICATION_FAILURE` get/set handlers so a missing device shows as "No Response"). Depend on `gateway`/`DaliDevice`, never on serial/framing.
 - `src/platform.ts` — Homebridge platform; runs discovery, reconciles accessories, calls the factory. Devices absent from startup discovery aren't dropped immediately: they're kept as HomeKit "No Response" (a `missingSince` stamp persisted in the accessory context) and only unregistered after `removeMissingAfterDays` (default 7; `0` = remove immediately). Reappearing in a later discovery clears the stamp.
 - `src/logging.ts` — layer-neutral `Logger` abstraction (`debug` only) + `NO_OP_LOGGER`, `scoped(log, name)`, `hex(bytes)`. Cross-cutting leaf any layer may import. Lets the lower layers emit debug traces without importing Homebridge's `Logging` type (Homebridge's logger satisfies `Logger` structurally; the platform injects scoped loggers). Debug logging is silent unless Homebridge debug mode is on.
 
@@ -112,6 +112,14 @@ without hardware. Add tests alongside any protocol/gateway change.
   `BusMonitor` per-member updates. Populated groups auto-expose alongside members;
   `hideGroupedMembers` hides the standalone members. See `gateway/daliGroup.ts` +
   `accessories/lubaGroupLightbulb.ts`.
+- v0.4: per-device identity on the HomeKit accessory. Discovery reads **DALI memory
+  bank 0** (`DaliGateway.queryIdentity`, pure DALI READ MEMORY LOCATION via DTR0/DTR1,
+  cross-checked against python-dali; bank-0 read hardware-verified on device 7).
+  `accessories/accessoryServices.ts:buildAccessoryInfo` maps the `DeviceIdentity` onto
+  Serial/Firmware/Hardware; Model = device type(s) + GTIN (base kept short to avoid
+  iOS truncation), Manufacturer defaults to `Unknown` (a GTIN can't be mapped to a
+  maker name offline). `manufacturer`/`model` config overrides + the `queryDeviceInfo`
+  flag (default on) control it.
 - Deferred: colour/tunable white (DT8), DT7 Switch accessory, switching-only group
   accessories, commissioning, DALI-2 input devices (sensors, part 103 — different
   frame format).

@@ -65,6 +65,15 @@ export function encodeCommand(shortAddress: number, opcode: number): Dali16BitFr
   ];
 }
 
+/**
+ * A DALI special command (e.g. DTR0/DTR1): the command selector occupies the
+ * address byte and its argument the data byte. Verified against python-dali, whose
+ * `_SpecialCommand` frames are `[cmdval, param]`.
+ */
+export function encodeSpecialCommand(command: number, value: number): Dali16BitFrame {
+  return [command & BYTE_MASK, value & BYTE_MASK];
+}
+
 function assertGroupAddress(group: number): void {
   if (!Number.isInteger(group) || group < MIN_GROUP_ADDRESS || group > MAX_GROUP_ADDRESS) {
     throw new RangeError(`DALI group must be ${MIN_GROUP_ADDRESS}-${MAX_GROUP_ADDRESS}, got ${group}`);

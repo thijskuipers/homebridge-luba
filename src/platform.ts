@@ -33,6 +33,8 @@ interface DeviceConfig {
   offMode?: string;
   onMode?: string;
   onLevel?: number;
+  manufacturer?: string;
+  model?: string;
 }
 
 interface GroupConfig {
@@ -42,6 +44,8 @@ interface GroupConfig {
   offMode?: string;
   onMode?: string;
   onLevel?: number;
+  manufacturer?: string;
+  model?: string;
 }
 
 interface LubaPlatformConfig extends PlatformConfig {
@@ -55,6 +59,7 @@ interface LubaPlatformConfig extends PlatformConfig {
   pollIntervalSeconds?: number;
   removeMissingAfterDays?: number;
   hideGroupedMembers?: boolean;
+  queryDeviceInfo?: boolean;
   devices?: DeviceConfig[];
   groups?: GroupConfig[];
 }
@@ -292,7 +297,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
 
     let devices: DiscoveredDevice[];
     try {
-      devices = await gateway.discover();
+      devices = await gateway.discover({ readIdentity: this.config.queryDeviceInfo !== false });
     } catch (err) {
       this.log.error('DALI discovery failed:', err instanceof Error ? err.message : err);
       return;
@@ -402,7 +407,7 @@ export class LubaPlatform implements DynamicPlatformPlugin {
     const overrides = this.overridesByAddress();
     const byAddress = new Map<number, LubaAccessory>();
 
-    for (const { address, deviceTypes, levelRange, groups } of devices) {
+    for (const { address, deviceTypes, levelRange, groups, identity } of devices) {
       if (address < MIN_SHORT_ADDRESS || address > MAX_SHORT_ADDRESS) {
         continue;
       }
@@ -427,9 +432,20 @@ export class LubaPlatform implements DynamicPlatformPlugin {
         `Added DALI Device ${address} ("${displayName}")`,
       );
 
-      const device = { address, deviceTypes, levelRange, groups, control: gateway.getControl(address) };
+      const device = {
+        address,
+        deviceTypes,
+        levelRange,
+        groups,
+        identity,
+        control: gateway.getControl(address),
+      };
       const behavior = resolveOnOffBehavior(this.defaultOnOffConfig(), override);
-      byAddress.set(address, createAccessory(this, accessory, device, behavior, override?.type));
+      const identityOverride = { manufacturer: override?.manufacturer, model: override?.model };
+      byAddress.set(
+        address,
+        createAccessory(this, accessory, device, behavior, override?.type, identityOverride),
+      );
     }
 
     return byAddress;
@@ -466,7 +482,8 @@ export class LubaPlatform implements DynamicPlatformPlugin {
         members: memberAddresses.map((a) => gateway.getControl(a)),
       };
       const behavior = resolveOnOffBehavior(this.defaultOnOffConfig(), override);
-      const groupAccessory = createGroupAccessory(this, accessory, daliGroup, behavior);
+      const identityOverride = { manufacturer: override?.manufacturer, model: override?.model };
+      const groupAccessory = createGroupAccessory(this, accessory, daliGroup, behavior, identityOverride);
 
       for (const address of memberAddresses) {
         const list = groupsByMember.get(address) ?? [];
