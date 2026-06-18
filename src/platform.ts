@@ -232,18 +232,26 @@ export class LubaPlatform implements DynamicPlatformPlugin {
     const iface = new LubaInterface(transport, scoped(this.log, 'device'));
     const gateway = new DaliGateway(transport, scoped(this.log, 'gateway'));
 
-    // Optionally power the bus from the DALI-2 USB's integrated supply. Only do
-    // this when explicitly enabled — never run two bus power supplies at once.
-    if (this.config.internalBusPower) {
-      try {
-        const on = await iface.setBusPower(true);
+    // Drive the DALI-2 USB's integrated bus supply from config. Enable only when
+    // explicitly requested (never alongside an external supply); otherwise actively
+    // disable, since the setting persists in the device across restarts and config
+    // must be authoritative in both directions.
+    const wantBusPower = this.config.internalBusPower === true;
+    try {
+      const on = await iface.setBusPower(wantBusPower);
+      if (wantBusPower) {
         this.log.info(`Integrated DALI bus power: ${on ? 'enabled' : 'not supported by device'}`);
         if (on) {
           await new Promise((resolve) => setTimeout(resolve, BUS_POWERUP_DELAY_MS));
         }
-      } catch (err) {
-        this.log.error('Failed to enable integrated bus power:', err instanceof Error ? err.message : err);
+      } else {
+        this.log.debug(`Integrated DALI bus power: ${on ? 'still on' : 'disabled'}`);
       }
+    } catch (err) {
+      this.log.error(
+        `Failed to ${wantBusPower ? 'enable' : 'disable'} integrated bus power:`,
+        err instanceof Error ? err.message : err,
+      );
     }
 
     // Surface a clear, actionable message when the bus has no voltage, instead

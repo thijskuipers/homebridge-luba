@@ -1,7 +1,7 @@
 /**
  * Standalone hardware smoke test (no Homebridge required).
  *
- *   npx tsx scripts/probe.ts [port] [--enable-bus-power] [--monitor]
+ *   npx tsx scripts/probe.ts [port] [--enable-bus-power | --disable-bus-power] [--monitor]
  *
  * Opens the DALI-2 USB, optionally enables the integrated bus power supply,
  * checks for a bus voltage error, discovers commissioned devices, reads each
@@ -25,13 +25,20 @@ import { decodeForwardFrame, isLevelChangingFrame } from '../src/dali/codec.js';
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// The transport/gateway take a `Logger` ({ debug }); route their traces to the console.
+const consoleLogger = { debug: (m: string, ...p: unknown[]) => console.debug('decode:', m, ...p) };
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const enableBusPower = args.includes('--enable-bus-power');
+  const disableBusPower = args.includes('--disable-bus-power');
   const monitor = args.includes('--monitor');
   const path = args.find((a) => !a.startsWith('--')) ?? (await autodetectPort());
   if (!path) {
-    console.error('No port given and none auto-detected. Usage: tsx scripts/probe.ts <port>');
+    console.error(
+      'No port given and none auto-detected. Usage: tsx scripts/probe.ts <port> ' +
+        '[--enable-bus-power | --disable-bus-power] [--monitor]',
+    );
     process.exit(1);
   }
 
@@ -40,13 +47,14 @@ async function main(): Promise<void> {
   await link.open();
   console.log(`Opened ${path}`);
 
-  const transport = new LubaTransport(link, (m) => console.debug('decode:', m));
+  const transport = new LubaTransport(link, consoleLogger);
   const iface = new LubaInterface(transport);
   const gateway = new DaliGateway(transport);
 
-  if (enableBusPower) {
-    const on = await iface.setBusPower(true);
-    console.log(`Integrated bus power: ${on ? 'enabled' : 'not supported'}`);
+  if (enableBusPower || disableBusPower) {
+    // --enable-bus-power wins if both flags are passed.
+    const on = await iface.setBusPower(enableBusPower);
+    console.log(`Integrated bus power: ${on ? 'enabled' : 'disabled'}`);
     if (on) {
       await delay(2500);
     }

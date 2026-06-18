@@ -80,7 +80,10 @@ without hardware. Add tests alongside any protocol/gateway change.
 - **Bus power:** the DALI-2 USB's integrated 30mA supply is OFF by default. With no
   bus voltage, discovery silently finds 0 devices and `READ STATUS` reports a bus
   voltage error. Use config `internalBusPower: true` (or probe `--enable-bus-power`).
-  NEVER enable it if an external DALI supply is present (two-supply conflict).
+  NEVER enable it if an external DALI supply is present (two-supply conflict). The
+  bit persists in the device across restarts, so the config is authoritative both
+  ways: `internalBusPower: false` (default) actively turns the supply *off* at
+  startup (probe equivalent: `--disable-bus-power`).
 - **Port / VID:** Lunatone DALI-2 USB is VID `17b5` (PID `0201`), manufacturer
   "Lunatone". On macOS it enumerates as `/dev/cu.usbmodem*` (and `tty.usbmodem*`).
 - **Min level / fade:** each device's configured DALI min/max level (set in DALI
