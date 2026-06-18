@@ -16,5 +16,8 @@
       "Bash(git ls-files:*)",
       "Bash(pdftotext:*)"
     ]
+  },
+  "enabledPlugins": {
+    "typescript-lsp@claude-plugins-official": true
   }
 }

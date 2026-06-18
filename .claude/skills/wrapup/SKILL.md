@@ -40,13 +40,13 @@ rather than just reporting it.
 
 5. **Version bump check.** The repo rule is **bump the patch/revision in
    `package.json` on every change**. Confirm it was bumped for this session's work
-   (`git diff master -- package.json`, or compare against the last commit). If it
+   (`git diff main -- package.json`, or compare against the last commit). If it
    wasn't, bump it now and align the CHANGELOG top entry to the new version.
 
 6. **Commit reminder.** Remind the user the doc/version changes can be committed on
-   the **current branch** (branch first if still on `master`). This repo is
+   the **current branch** (branch first if still on `main`). This repo is
    **local-only**: never push, open a PR, or publish. Only commit when the user asks;
-   don't merge to `master` until they say so.
+   don't merge to `main` until they say so.
 
 ## What this skill does NOT do
 
