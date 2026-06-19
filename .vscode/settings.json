@@ -1,0 +1,6 @@
+{
+    "sonarlint.connectedMode.project": {
+        "connectionId": "thijskuipers",
+        "projectKey": "thijskuipers_homebridge-luba"
+    }
+}
