@@ -228,6 +228,11 @@ automatically. If it is still missing `removeMissingAfterDays` days later (defau
 `7`), it is finally unregistered. Set `removeMissingAfterDays: 0` to remove missing
 devices immediately on the next restart instead.
 
+This grace period applies only to devices that *vanish from the bus*. A device or
+group you deliberately remove from HomeKit — by setting `exclude: true`, or hiding a
+group member via `hideGroupedMembers` — is unregistered immediately on the next
+restart, not parked as "No Response".
+
 ### DALI bus power
 
 DALI control gear needs bus voltage to respond. The DALI-2 USB has a built-in,

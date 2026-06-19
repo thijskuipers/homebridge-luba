@@ -352,6 +352,24 @@ export class LubaPlatform implements DynamicPlatformPlugin {
       }
     }
 
+    // UUIDs of accessories intentionally omitted by config (excluded devices/groups,
+    // or members hidden behind their group). Derived from config — not the discovered
+    // set — so an excluded device that's also offline this scan is still removed.
+    const excludedUuids = new Set<string>();
+    for (const [address, override] of this.overridesByAddress()) {
+      if (override.exclude) {
+        excludedUuids.add(this.api.hap.uuid.generate(`${PLUGIN_NAME}:dali:${address}`));
+      }
+    }
+    for (const address of hiddenMembers) {
+      excludedUuids.add(this.api.hap.uuid.generate(`${PLUGIN_NAME}:dali:${address}`));
+    }
+    for (const [group, override] of groupOverrides) {
+      if (override.exclude) {
+        excludedUuids.add(this.api.hap.uuid.generate(`${PLUGIN_NAME}:dali:group:${group}`));
+      }
+    }
+
     const byAddress = this.syncDeviceAccessories(devices, gateway, activeUuids, hiddenMembers);
     const groupsByMember = this.syncGroupAccessories(
       devices,
@@ -370,6 +388,14 @@ export class LubaPlatform implements DynamicPlatformPlugin {
     const now = Date.now();
     for (const [uuid, accessory] of this.accessories) {
       if (activeUuids.has(uuid)) {
+        continue;
+      }
+      if (excludedUuids.has(uuid)) {
+        // Intentionally omitted by config — remove cleanly rather than parking it as
+        // "No Response" through the missing-device grace window below.
+        this.log.info(`Removing "${accessory.displayName}": excluded by configuration`);
+        this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
+        this.accessories.delete(uuid);
         continue;
       }
       const context = accessory.context as DeviceContext | GroupContext;

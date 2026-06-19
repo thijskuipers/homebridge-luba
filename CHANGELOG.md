@@ -8,6 +8,20 @@ Nothing has been published to npm yet (the project is pre-release while hardware
 end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
 make each change traceable in the Homebridge logs.
 
+## [0.4.2] – 2026-06-19
+
+### Fixed
+- **Excluded / hidden devices already in HomeKit are now removed immediately.**
+  Marking a device or group `exclude: true` (or hiding a group member via
+  `hideGroupedMembers`) only stopped *re-adding* it — an accessory already cached
+  from a previous run was treated like a device that had vanished from the bus, so it
+  lingered as a **"No Response"** tile and was only unregistered after the
+  `removeMissingAfterDays` grace window (default 7 days). The platform now recognises
+  config-driven omissions and unregisters those cached accessories right away, keyed
+  by a config-derived set so the removal also fires when the excluded device happens
+  to be offline that scan. Devices that genuinely disappear from the bus keep the
+  unchanged "No Response" grace behaviour.
+
 ## [0.4.1] – 2026-06-18
 
 ### Added
