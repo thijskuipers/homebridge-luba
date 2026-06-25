@@ -14,15 +14,18 @@ import { IdentityOverride } from './accessoryServices.js';
 import { LubaAccessory } from './lubaAccessory.js';
 import { LubaGroupLightbulb } from './lubaGroupLightbulb.js';
 import { LubaLightbulbAccessory } from './lubaLightbulb.js';
+import { LubaWindowCoveringAccessory } from './lubaWindowCovering.js';
 import { OnOffBehavior } from './onOffBehavior.js';
+import { ResolvedWindowCoveringConfig, resolveWindowCoveringConfig } from './windowCovering.js';
 
 export enum AccessoryKind {
   Lightbulb = 'light',
   Switch = 'switch',
+  WindowCovering = 'windowCovering',
 }
 
 /** Per-address config override for the auto-detected device type. */
-export type TypeOverride = 'auto' | 'light' | 'switch';
+export type TypeOverride = 'auto' | 'light' | 'switch' | 'windowCovering';
 
 /**
  * Pick the device type a multi-type gear is presented as in HomeKit. Purely
@@ -50,6 +53,11 @@ export function accessoryKindForDevice(
   if (override === 'switch') {
     return AccessoryKind.Switch;
   }
+  if (override === 'windowCovering') {
+    // A DALI Jalousie identifies as DT0, indistinguishable from a dimmable light,
+    // so it's only ever reached through this explicit override — never detected.
+    return AccessoryKind.WindowCovering;
+  }
   switch (primaryDeviceType(deviceTypes)) {
     case DaliDeviceType.Switching:
       return AccessoryKind.Switch;
@@ -66,9 +74,18 @@ export function createAccessory(
   behavior: OnOffBehavior,
   override?: TypeOverride,
   identityOverride?: IdentityOverride,
+  coverConfig?: ResolvedWindowCoveringConfig,
 ): LubaAccessory {
   const kind = accessoryKindForDevice(device.deviceTypes, override);
   switch (kind) {
+    case AccessoryKind.WindowCovering:
+      return new LubaWindowCoveringAccessory(
+        platform,
+        accessory,
+        device,
+        coverConfig ?? resolveWindowCoveringConfig(),
+        identityOverride,
+      );
     case AccessoryKind.Switch:
       // Extension point: a dedicated LubaSwitchAccessory (HAP Service.Switch, On
       // only) lands here. Until then fall back to a Lightbulb so the device is

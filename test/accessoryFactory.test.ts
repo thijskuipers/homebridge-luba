@@ -31,6 +31,19 @@ test('config override wins over the detected type', () => {
   assert.equal(accessoryKindForDevice([DaliDeviceType.Switching], 'light'), AccessoryKind.Lightbulb);
 });
 
+test('a windowCovering override maps a DT0 Jalousie to a Window Covering', () => {
+  // A Jalousie identifies as DT0 (Fluorescent), so the override is the only path.
+  assert.equal(
+    accessoryKindForDevice([DaliDeviceType.Fluorescent], 'windowCovering'),
+    AccessoryKind.WindowCovering,
+  );
+  // Override wins even over a genuinely dimmable detected type.
+  assert.equal(
+    accessoryKindForDevice([DaliDeviceType.Led], 'windowCovering'),
+    AccessoryKind.WindowCovering,
+  );
+});
+
 test('an explicit auto override defers to the detected type', () => {
   assert.equal(accessoryKindForDevice([DaliDeviceType.Switching], 'auto'), AccessoryKind.Switch);
   assert.equal(accessoryKindForDevice([DaliDeviceType.Led], 'auto'), AccessoryKind.Lightbulb);

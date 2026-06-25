@@ -8,6 +8,23 @@ Nothing has been published to npm yet (the project is pre-release while hardware
 end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
 make each change traceable in the Homebridge logs.
 
+## [0.5.0] – 2026-06-25
+
+### Added
+- **DALI Jalousie (window covering) support.** Lunatone DALI Jalousie modules —
+  relay interfaces driving blinds / external solar screens — can now be exposed as
+  HomeKit **Window Coverings** instead of (broken) lights. Set a device's `type` to
+  `windowCovering` in the config: the module is stateless and identifies on the bus
+  as a plain DT0 light, so it **cannot be auto-detected** and the override is the only
+  way to surface it correctly. The accessory reuses the existing DALI primitives
+  (RECALL MAX = open/up, RECALL MIN = close/down, DALI OFF = stop) — no protocol
+  changes. Because the hardware reports no position, HomeKit shows Open / Close
+  (the slider snaps to 0/100) plus a **Stop** control. Two per-device options:
+  `invert` (swap which direction is "open" if a screen runs the wrong way) and
+  `travelTimeSeconds` (how long to show the screen "moving" so the Stop control
+  appears — a movement indicator only, never used to estimate position; default 20,
+  `0` disables it). Tilt and external wall-switch tracking are deferred.
+
 ## [0.4.2] – 2026-06-19
 
 ### Fixed

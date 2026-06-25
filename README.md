@@ -7,6 +7,8 @@ each light to Apple HomeKit.
 ## Features
 
 - On / Off and Brightness for individual DALI control gear.
+- **Window coverings:** DALI Jalousie modules (blinds / external solar screens)
+  can be exposed as HomeKit Window Coverings with Open / Close / Stop.
 - Automatic discovery of commissioned short addresses (0–63).
 - **DALI groups as single lights:** every populated group is exposed as one
   HomeKit Lightbulb that dims all its members together (averaged brightness; on if
@@ -115,11 +117,36 @@ auto-detected types. Each entry supports:
 | `name`    | HomeKit accessory name. Defaults to `DALI Device <address>`. |
 | `manufacturer` | HomeKit Manufacturer. Defaults to `Unknown` (a DALI device's maker can't be read from the bus). |
 | `model`   | HomeKit Model. Defaults to the device type plus the GTIN read from the device, e.g. `DALI (DT6) · GTIN 9008390123456`. |
-| `type`    | `auto` (default, use the DALI device type reported by the device), `light` (dimmable Lightbulb) or `switch` (relay). Override only if a device misreports its type. |
+| `type`    | `auto` (default, use the DALI device type reported by the device), `light` (dimmable Lightbulb), `switch` (relay), or `windowCovering` (blind / solar screen — see below). Override only if a device misreports its type. |
 | `offMode` | Per-device off command: `default` (use `defaultOffMode`), `off`, or `level0`. See below. |
 | `onMode`  | Per-device on command: `default` (use `defaultOnMode`), `lastActiveLevel`, `recallMax`, `recallMin`, `level`, or `onAndStepUp`. See below. |
 | `onLevel` | Brightness percent (1–100) used when this device's on mode is `level`. Falls back to `defaultOnLevel`. |
+| `invert`  | Window coverings only. Set `true` to swap which direction is "open" if a screen moves the wrong way. |
+| `travelTimeSeconds` | Window coverings only. How long (seconds) to show the screen "moving" so the Home app offers a **Stop** control. A movement indicator only — never used to estimate position. Default `20`; `0` disables it (no Stop control). |
 | `exclude` | Set `true` to hide this address from HomeKit entirely. |
+
+### Window coverings (DALI Jalousie)
+
+Lunatone **DALI Jalousie** modules drive blinds and external solar screens. They
+are stateless relay interfaces — they only drive the motor up/down/stop and report
+**no position** — and on the bus they identify as a plain dimmable light, so they
+**cannot be auto-detected**. Set `type` to `windowCovering` for each such address
+to expose it as a HomeKit **Window Covering** (otherwise it appears as a broken
+light):
+
+```json
+"devices": [
+  { "address": 21, "type": "windowCovering", "name": "Screen Living" },
+  { "address": 22, "type": "windowCovering", "name": "Screen Kitchen" },
+  { "address": 27, "type": "windowCovering", "name": "Screen Office" }
+]
+```
+
+Because the hardware gives no position feedback, HomeKit shows **Open** / **Close**
+(the position slider snaps to fully-open / fully-closed) plus a **Stop** control
+while the screen is moving. Open drives the screen up, Close drives it down — if a
+screen runs the wrong way, add `"invert": true` for that address. Tilt and tracking
+of external wall-switch presses are not yet supported.
 
 ### DALI groups
 
