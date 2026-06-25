@@ -96,3 +96,27 @@ export function acquireService(
   // Runtime-safe: HAP coerces a constructor into an instance internally.
   return accessory.getService(type) ?? accessory.addService(type as unknown as Service);
 }
+
+/**
+ * Get-or-add the accessory's single controllable service, removing any *other*
+ * controllable service left over from a previous device-type mapping — e.g. the
+ * Lightbulb a device was cached with before its `type` was overridden to a Window
+ * Covering. AccessoryInformation is always kept. Without this, changing a type
+ * override would leave the accessory exposing both the old and the new HAP
+ * service.
+ */
+export function acquireExclusiveService(
+  platform: LubaPlatform,
+  accessory: PlatformAccessory,
+  type: WithUUID<typeof Service>,
+): Service {
+  const service = acquireService(accessory, type);
+  const keepUuids = new Set([service.UUID, platform.Service.AccessoryInformation.UUID]);
+  // Copy first: removeService mutates the live services array.
+  for (const existing of [...accessory.services]) {
+    if (!keepUuids.has(existing.UUID)) {
+      accessory.removeService(existing);
+    }
+  }
+  return service;
+}

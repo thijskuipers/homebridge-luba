@@ -8,7 +8,7 @@ import type { PlatformAccessory, Service, WithUUID } from 'homebridge';
 
 import { DaliDevice } from '../gateway/daliDevice.js';
 import { LubaPlatform } from '../platform.js';
-import { acquireService, buildAccessoryInfo, configureInfo, IdentityOverride } from './accessoryServices.js';
+import { acquireExclusiveService, buildAccessoryInfo, configureInfo, IdentityOverride } from './accessoryServices.js';
 
 export abstract class LubaAccessory {
   protected constructor(
@@ -40,8 +40,12 @@ export abstract class LubaAccessory {
     configureInfo(this.platform, this.accessory, info);
   }
 
-  /** Get the accessory's service of the given type, adding it if missing. */
+  /**
+   * Get the accessory's primary controllable service, adding it if missing and
+   * pruning any stale service from a previous device-type mapping (e.g. a
+   * Lightbulb left over before a `type: windowCovering` override).
+   */
   protected acquireService(type: WithUUID<typeof Service>): Service {
-    return acquireService(this.accessory, type);
+    return acquireExclusiveService(this.platform, this.accessory, type);
   }
 }

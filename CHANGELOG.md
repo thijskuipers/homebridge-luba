@@ -8,6 +8,15 @@ Nothing has been published to npm yet (the project is pre-release while hardware
 end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
 make each change traceable in the Homebridge logs.
 
+## [0.5.1] – 2026-06-25
+
+### Fixed
+- **Changing a device's `type` now prunes the stale HAP service.** When a device
+  already cached in HomeKit as a Lightbulb is reconfigured (e.g. `type: windowCovering`),
+  the accessory no longer keeps the old Lightbulb service alongside the new one — the
+  previous controllable service is removed so the accessory exposes only its current
+  type. Applies in both directions (and to group lights).
+
 ## [0.5.0] – 2026-06-25
 
 ### Added
