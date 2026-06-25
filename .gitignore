@@ -10,7 +10,9 @@ reference/
 # npm pack / bundle build artifacts
 *.tgz
 
-# Local-only VM skills (contain VM infra details — keep out of public repo).
+# Local-only deploy/debug skills (contain Pi/VM infra details — keep out of public repo).
+.claude/skills/deploy-to-pi/
+.claude/skills/toggle-pi-debug/
 .claude/skills/deploy-to-vm/
 .claude/skills/toggle-vm-debug/
 

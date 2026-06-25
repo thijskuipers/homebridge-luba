@@ -8,6 +8,12 @@ description: Run and interpret a hardware smoke test against a connected Lunaton
 Drive `scripts/probe.ts` against a physically connected DALI-2 USB and interpret
 the result. This is the end-to-end check below the Homebridge/HomeKit layer.
 
+> **Note:** the DALI-2 USB normally lives on the **Raspberry Pi 5** (plugged into the
+> **real home DALI bus**, which has its own supply) where Homebridge uses it. To run
+> this probe from the Mac you must physically move the USB to the Mac first — and it
+> can't be on both at once. For an on-Pi end-to-end check, prefer the `deploy-to-pi`
+> skill instead.
+
 ## Steps
 
 1. **Find the port.** On macOS it is usually `/dev/cu.usbmodem*`:
@@ -22,6 +28,9 @@ the result. This is the end-to-end check below the Homebridge/HomeKit layer.
      so the adapter powers the bus from its integrated 30mA supply.
    - If an **external supply exists**, do NOT pass it — two active supplies on one
      bus conflict. When unsure, ask the user.
+   - **The real home DALI bus has its own supply**, so when probing against it do
+     **not** pass `--enable-bus-power`. (`--enable-bus-power` was only for the old
+     bench setup that had no external supply.)
 
 3. **Run:**
    ```sh
@@ -32,9 +41,9 @@ the result. This is the end-to-end check below the Homebridge/HomeKit layer.
    instead dump every DALI frame observed on the bus, decoded
    (`RX <addr> <data> {target} dapc|command=<value> (level-changing)`). Runs until
    Ctrl-C — start it with `run_in_background`, ask the user to actuate another DALI
-   controller (the test bus has a wall dimmer sending group-9 / short-addr-7
-   commands), then read the output file. It also enables received-frame events on
-   the device (EventFilter), which the plugin needs for live bus monitoring.
+   controller on the bus (e.g. a wall switch/dimmer in the house), then read the
+   output file. It also enables received-frame events on the device (EventFilter),
+   which the plugin needs for live bus monitoring.
 
 ## Interpreting output
 
