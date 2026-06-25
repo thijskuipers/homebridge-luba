@@ -8,6 +8,43 @@ Nothing has been published to npm yet (the project is pre-release while hardware
 end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
 make each change traceable in the Homebridge logs.
 
+## [0.5.2] – 2026-06-25
+
+### Fixed
+- **The pruned/swapped HAP service is now persisted to the HomeKit cache.** The
+  0.5.1 service pruning ran *after* the platform had already written the accessory
+  to its cached-accessories file (the persist in `acquireAccessory` happens before
+  the per-type accessory configures its services), so a cached Lightbulb swapped for
+  a Window Covering reverted on the next restart. The platform now re-persists each
+  accessory (`updatePlatformAccessories`) after it is fully configured, in both the
+  device and group sync paths, so the new service survives a restart.
+
+## [0.5.1] – 2026-06-25
+
+### Fixed
+- **Changing a device's `type` now prunes the stale HAP service.** When a device
+  already cached in HomeKit as a Lightbulb is reconfigured (e.g. `type: windowCovering`),
+  the accessory no longer keeps the old Lightbulb service alongside the new one — the
+  previous controllable service is removed so the accessory exposes only its current
+  type. Applies in both directions (and to group lights).
+
+## [0.5.0] – 2026-06-25
+
+### Added
+- **DALI Jalousie (window covering) support.** Lunatone DALI Jalousie modules —
+  relay interfaces driving blinds / external solar screens — can now be exposed as
+  HomeKit **Window Coverings** instead of (broken) lights. Set a device's `type` to
+  `windowCovering` in the config: the module is stateless and identifies on the bus
+  as a plain DT0 light, so it **cannot be auto-detected** and the override is the only
+  way to surface it correctly. The accessory reuses the existing DALI primitives
+  (RECALL MAX = open/up, RECALL MIN = close/down, DALI OFF = stop) — no protocol
+  changes. Because the hardware reports no position, HomeKit shows Open / Close
+  (the slider snaps to 0/100) plus a **Stop** control. Two per-device options:
+  `invert` (swap which direction is "open" if a screen runs the wrong way) and
+  `travelTimeSeconds` (how long to show the screen "moving" so the Stop control
+  appears — a movement indicator only, never used to estimate position; default 20,
+  `0` disables it). Tilt and external wall-switch tracking are deferred.
+
 ## [0.4.2] – 2026-06-19
 
 ### Fixed

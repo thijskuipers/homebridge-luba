@@ -133,9 +133,29 @@
               "oneOf": [
                 { "title": "Auto-detect", "enum": ["auto"] },
                 { "title": "Light (dimmable)", "enum": ["light"] },
-                { "title": "Switch / relay", "enum": ["switch"] }
+                { "title": "Switch / relay", "enum": ["switch"] },
+                { "title": "Window covering / blind (jalousie)", "enum": ["windowCovering"] }
               ],
-              "description": "Leave on Auto-detect to use the DALI device type reported by the device. Override only if a device misreports its type."
+              "description": "Leave on Auto-detect to use the DALI device type reported by the device. Override only if a device misreports its type. Lunatone Jalousie (blind/screen) modules identify as a plain light and MUST be set to 'Window covering' here."
+            },
+            "invert": {
+              "title": "Invert direction",
+              "type": "boolean",
+              "default": false,
+              "description": "Window covering only: swap which direction is 'open' if the screen moves the wrong way.",
+              "condition": {
+                "functionBody": "return model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].type === 'windowCovering';"
+              }
+            },
+            "travelTimeSeconds": {
+              "title": "Travel time (seconds)",
+              "type": "integer",
+              "minimum": 0,
+              "default": 20,
+              "description": "Window covering only: how long to show the screen as 'moving' after Open/Close so the Home app offers a Stop control. Not used to estimate position; set 0 to disable (no Stop control).",
+              "condition": {
+                "functionBody": "return model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].type === 'windowCovering';"
+              }
             },
             "offMode": {
               "title": "Off Command",

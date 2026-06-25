@@ -20,6 +20,7 @@ import { createAccessory, createGroupAccessory, TypeOverride } from './accessori
 import { LubaAccessory } from './accessories/lubaAccessory.js';
 import { LubaGroupLightbulb } from './accessories/lubaGroupLightbulb.js';
 import { resolveOnOffBehavior } from './accessories/onOffBehavior.js';
+import { resolveWindowCoveringConfig } from './accessories/windowCovering.js';
 import { markUnavailable } from './accessories/unavailableAccessory.js';
 import { classifyMissing } from './accessories/missingReconcile.js';
 import { DaliDeviceType, MAX_SHORT_ADDRESS, MIN_SHORT_ADDRESS } from './dali/commands.js';
@@ -35,6 +36,10 @@ interface DeviceConfig {
   onLevel?: number;
   manufacturer?: string;
   model?: string;
+  /** Window-covering only: swap which DALI direction is HomeKit-open. */
+  invert?: boolean;
+  /** Window-covering only: "moving" indicator window after Open/Close (seconds). */
+  travelTimeSeconds?: number;
 }
 
 interface GroupConfig {
@@ -468,10 +473,16 @@ export class LubaPlatform implements DynamicPlatformPlugin {
       };
       const behavior = resolveOnOffBehavior(this.defaultOnOffConfig(), override);
       const identityOverride = { manufacturer: override?.manufacturer, model: override?.model };
+      const coverConfig = resolveWindowCoveringConfig(override);
       byAddress.set(
         address,
-        createAccessory(this, accessory, device, behavior, override?.type, identityOverride),
+        createAccessory(this, accessory, device, behavior, override?.type, identityOverride, coverConfig),
       );
+      // Persist again now the accessory is fully configured: createAccessory may
+      // have added/removed services (e.g. a cached Lightbulb swapped for a Window
+      // Covering after a `type` override), which the earlier persist in
+      // acquireAccessory ran before.
+      this.api.updatePlatformAccessories([accessory]);
     }
 
     return byAddress;
@@ -510,6 +521,8 @@ export class LubaPlatform implements DynamicPlatformPlugin {
       const behavior = resolveOnOffBehavior(this.defaultOnOffConfig(), override);
       const identityOverride = { manufacturer: override?.manufacturer, model: override?.model };
       const groupAccessory = createGroupAccessory(this, accessory, daliGroup, behavior, identityOverride);
+      // Persist after configuration, in case services were pruned (see syncDeviceAccessories).
+      this.api.updatePlatformAccessories([accessory]);
 
       for (const address of memberAddresses) {
         const list = groupsByMember.get(address) ?? [];
