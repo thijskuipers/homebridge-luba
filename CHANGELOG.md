@@ -8,6 +8,17 @@ Nothing has been published to npm yet (the project is pre-release while hardware
 end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
 make each change traceable in the Homebridge logs.
 
+## [0.5.2] – 2026-06-25
+
+### Fixed
+- **The pruned/swapped HAP service is now persisted to the HomeKit cache.** The
+  0.5.1 service pruning ran *after* the platform had already written the accessory
+  to its cached-accessories file (the persist in `acquireAccessory` happens before
+  the per-type accessory configures its services), so a cached Lightbulb swapped for
+  a Window Covering reverted on the next restart. The platform now re-persists each
+  accessory (`updatePlatformAccessories`) after it is fully configured, in both the
+  device and group sync paths, so the new service survives a restart.
+
 ## [0.5.1] – 2026-06-25
 
 ### Fixed

@@ -478,6 +478,11 @@ export class LubaPlatform implements DynamicPlatformPlugin {
         address,
         createAccessory(this, accessory, device, behavior, override?.type, identityOverride, coverConfig),
       );
+      // Persist again now the accessory is fully configured: createAccessory may
+      // have added/removed services (e.g. a cached Lightbulb swapped for a Window
+      // Covering after a `type` override), which the earlier persist in
+      // acquireAccessory ran before.
+      this.api.updatePlatformAccessories([accessory]);
     }
 
     return byAddress;
@@ -516,6 +521,8 @@ export class LubaPlatform implements DynamicPlatformPlugin {
       const behavior = resolveOnOffBehavior(this.defaultOnOffConfig(), override);
       const identityOverride = { manufacturer: override?.manufacturer, model: override?.model };
       const groupAccessory = createGroupAccessory(this, accessory, daliGroup, behavior, identityOverride);
+      // Persist after configuration, in case services were pruned (see syncDeviceAccessories).
+      this.api.updatePlatformAccessories([accessory]);
 
       for (const address of memberAddresses) {
         const list = groupsByMember.get(address) ?? [];
