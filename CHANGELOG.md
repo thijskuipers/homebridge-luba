@@ -8,6 +8,30 @@ Nothing has been published to npm yet (the project is pre-release while hardware
 end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
 make each change traceable in the Homebridge logs.
 
+## [0.5.3] – 2026-06-30
+
+### Fixed
+- **Window covering no longer gets stuck in the wrong state on reversal.** The drive
+  direction was derived from the cached `currentPosition`, which only updated when the
+  travel timer fired — so tapping Open/Close mid-travel could resolve to "stopped" and
+  silently fail to drive the motor. Direction is now derived from the target alone
+  (`directionForTarget`) and the accessory always issues the drive, so a reversal always
+  moves the screen.
+- **The Stop control stays available for the full travel.** The moving-state window is
+  now extended by a margin past `travelTimeSeconds` so the Home app keeps showing **Stop**
+  until the screen has truly reached its end stop (set `travelTimeSeconds` to the measured
+  full travel time).
+
+### Added
+- **Window covering self-corrects its HomeKit state from the bus.** Contrary to the
+  earlier assumption, a Lunatone Jalousie *does* report its drive direction via
+  `QUERY ACTUAL LEVEL` (hardware-verified: RECALL MAX parks the actual level at the
+  device's max ⇒ open, RECALL MIN at its min ⇒ closed, DALI OFF ⇒ 0). The accessory now
+  decodes that (`coverEndForLevel`): state is **seeded correctly at startup** from the
+  device's reported level, and the existing bus poll **adopts changes made by an external
+  wall controller** — a screen driven up/down by a physical switch is reflected in HomeKit
+  within a poll cycle. `updateFromBus` is no longer a no-op.
+
 ## [0.5.2] – 2026-06-25
 
 ### Fixed

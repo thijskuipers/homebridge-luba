@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 
 import {
   CLOSED_POSITION,
+  coverEndForLevel,
   DEFAULT_TRAVEL_TIME_SECONDS,
+  directionForTarget,
   OPEN_POSITION,
   quantizePosition,
-  resolveDirection,
   resolveWindowCoveringConfig,
 } from '../src/accessories/windowCovering.js';
 
@@ -19,10 +20,21 @@ test('quantizePosition snaps to the nearest end stop', () => {
   assert.equal(quantizePosition(100), OPEN_POSITION);
 });
 
-test('resolveDirection compares current to target', () => {
-  assert.equal(resolveDirection(CLOSED_POSITION, OPEN_POSITION), 'opening');
-  assert.equal(resolveDirection(OPEN_POSITION, CLOSED_POSITION), 'closing');
-  assert.equal(resolveDirection(OPEN_POSITION, OPEN_POSITION), 'stopped');
+test('directionForTarget derives the drive direction from the target alone', () => {
+  assert.equal(directionForTarget(OPEN_POSITION), 'opening');
+  assert.equal(directionForTarget(CLOSED_POSITION), 'closing');
+});
+
+test('coverEndForLevel decodes a Jalousie drive direction from its reported level', () => {
+  // Hardware-verified range for a Lunatone Jalousie: max ⇒ drove up, min ⇒ down.
+  const range = { min: 253, max: 254 };
+  assert.equal(coverEndForLevel(254, range, false), 'open');
+  assert.equal(coverEndForLevel(253, range, false), 'closed');
+  assert.equal(coverEndForLevel(0, range, false), 'idle');
+  // `invert` swaps which physical direction is HomeKit-open.
+  assert.equal(coverEndForLevel(254, range, true), 'closed');
+  assert.equal(coverEndForLevel(253, range, true), 'open');
+  assert.equal(coverEndForLevel(0, range, true), 'idle');
 });
 
 test('resolveWindowCoveringConfig defaults when unset', () => {

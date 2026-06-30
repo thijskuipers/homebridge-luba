@@ -121,20 +121,39 @@ without hardware. Add tests alongside any protocol/gateway change.
   maker name offline). `manufacturer`/`model` config overrides + the `queryDeviceInfo`
   flag (default on) control it.
 - v0.5: DALI Jalousie (blinds / external solar screens) as HomeKit **Window Coverings**.
-  A Lunatone Jalousie is a stateless relay interface that identifies on the bus as a plain
+  A Lunatone Jalousie is a relay interface that identifies on the bus as a plain
   DT0 light, so it **can't be auto-detected** — it's surfaced only via the `windowCovering`
   `type` config override (`accessoryKindForDevice` returns it solely for that override).
   No protocol changes: it reuses the existing `DaliControl` primitives — `recallMaxLevel()`
   = drive up (open), `recallMinLevel()` = drive down (close), `setOn(false)` (DALI OFF) =
-  stop. The device reports no position (ignores DAPC / QUERY ACTUAL LEVEL), so HomeKit shows
-  Open/Close (slider snaps 0=closed/100=open) plus a Stop (`HoldPosition`) control. See
-  `accessories/lubaWindowCovering.ts` (the `Service.WindowCovering` accessory) and
-  `accessories/windowCovering.ts` (pure helper: `quantizePosition`, `resolveDirection`,
-  `resolveWindowCoveringConfig`). Per-device config: `invert` (flip open/close direction)
-  and `travelTimeSeconds` (movement-indicator window so the Stop control appears — a timer
-  for the *moving* state only, never position interpolation; default 20, `0` disables).
-  Deferred: tilt via `GOTO SCENE` profiles, external wall-switch tracking via the bus
-  monitor (`updateFromBus` is a no-op for covers).
+  stop. HomeKit shows Open/Close (slider snaps 0=closed/100=open) plus a Stop (`HoldPosition`)
+  control. See `accessories/lubaWindowCovering.ts` (the `Service.WindowCovering` accessory)
+  and `accessories/windowCovering.ts` (pure helpers: `quantizePosition`, `directionForTarget`,
+  `coverEndForLevel`, `resolveWindowCoveringConfig`). Per-device config: `invert` (flip
+  open/close direction) and `travelTimeSeconds` (the screen's measured full travel time;
+  drives the *moving*-state window so the Stop control stays available — never position
+  interpolation; default 20, `0` disables).
+  - v0.5.1 (state correction): contrary to the original assumption, a Lunatone Jalousie
+    **does report its drive direction via QUERY ACTUAL LEVEL** (hardware-verified on the Pi,
+    devices 21/22): a narrow configured range (min..max, e.g. **253–254**) where RECALL MAX
+    parks the actual level at **max** (drove up), RECALL MIN at **min** (drove down) and DALI
+    OFF at **0**. The level reflects the last *command/intent* instantly (not physical travel
+    progress). `coverEndForLevel(level, range, invert)` decodes it. The cover's `updateFromBus`
+    is no longer a no-op: bus monitoring already polls QUERY ACTUAL LEVEL for every device, so
+    the cover **self-corrects HomeKit state from the poll** — including movements made by an
+    **external wall controller** (it adopts the observed direction and runs the moving window).
+    State is also **seeded once at startup** via `control.getLevel()`. `directionForTarget`
+    derives the drive direction from the (quantised) target alone, so a mid-travel reversal no
+    longer compares against a stale cached position (the old stuck-state bug). `setTargetPosition`
+    always drives; the moving window is extended by `MOVING_WINDOW_MARGIN_MS` so Stop stays
+    available for the full real travel.
+  - Deferred: proportional positioning (interpolate + auto-stop at any % via OFF; the polled
+    level gives reliable end-state/direction but not fractional progress), tilt via `GOTO SCENE`
+    profiles (add `GoToScene = 0x10` opcode + `DaliControl.goToScene`), command-level (not just
+    level) bus tracking. Note (this home's hardware): the existing wall controller **latches
+    UP/DOWN and never sends OFF** (relay holds, so the polled level stays at max/min — which is
+    exactly why level-polling corrects it); the planned future controller uses scene recalls
+    (single press = full-duration scene, long-hold = ~0.2 s scene to stop on release).
 - Deferred: colour/tunable white (DT8), DT7 Switch accessory, switching-only group
   accessories, commissioning, DALI-2 input devices (sensors, part 103 — different
   frame format).
