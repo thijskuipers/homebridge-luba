@@ -152,7 +152,7 @@
               "type": "integer",
               "minimum": 0,
               "default": 20,
-              "description": "Window covering only: how long to show the screen as 'moving' after Open/Close so the Home app offers a Stop control. Not used to estimate position; set 0 to disable (no Stop control).",
+              "description": "Window covering only: set this to the screen's measured full open-to-close travel time. It is how long the screen is shown as 'moving' after Open/Close so the Home app keeps a Stop control available for the whole movement. Not used to estimate intermediate position; set 0 to disable (no Stop control).",
               "condition": {
                 "functionBody": "return model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].type === 'windowCovering';"
               }

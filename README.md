@@ -128,8 +128,8 @@ auto-detected types. Each entry supports:
 ### Window coverings (DALI Jalousie)
 
 Lunatone **DALI Jalousie** modules drive blinds and external solar screens. They
-are stateless relay interfaces — they only drive the motor up/down/stop and report
-**no position** — and on the bus they identify as a plain dimmable light, so they
+are relay interfaces — they only drive the motor up/down/stop, with no fractional
+position feedback — and on the bus they identify as a plain dimmable light, so they
 **cannot be auto-detected**. Set `type` to `windowCovering` for each such address
 to expose it as a HomeKit **Window Covering** (otherwise it appears as a broken
 light):
@@ -142,11 +142,28 @@ light):
 ]
 ```
 
-Because the hardware gives no position feedback, HomeKit shows **Open** / **Close**
-(the position slider snaps to fully-open / fully-closed) plus a **Stop** control
-while the screen is moving. Open drives the screen up, Close drives it down — if a
-screen runs the wrong way, add `"invert": true` for that address. Tilt and tracking
-of external wall-switch presses are not yet supported.
+HomeKit shows **Open** / **Close** (the position slider snaps to fully-open /
+fully-closed) plus a **Stop** control while the screen is moving. Open drives the
+screen up, Close drives it down — if a screen runs the wrong way, add
+`"invert": true` for that address.
+
+**Stopping mid-travel:** the accessory *tile* is a toggle — tapping it while the
+screen is moving sends a new target for the **opposite** end, so the screen
+**reverses** (a tile tap can never mean "stop"). The plugin maps a HomeKit **Stop**
+(the `HoldPosition` characteristic) to DALI OFF, **but Apple's own Home app never
+exposes a Stop button for window coverings** — it only ever sends a target position,
+never `HoldPosition` (a long-standing Home-app limitation). To stop a screen
+mid-travel, use a third-party HomeKit app that *does* send it, such as **Eve** or
+**Controller for HomeKit**; both show a Stop control while the screen is moving and
+work against this plugin unchanged.
+
+Although the Jalousie reports no *fractional* position, it does report its **drive
+direction**, which the plugin reads via the bus poll to keep HomeKit in sync: the
+correct open/closed state is restored on restart, and a screen moved by an **external
+wall switch** is reflected in HomeKit within a poll cycle. Set `travelTimeSeconds` to
+the screen's measured full open-to-close travel time so the **Stop** control stays
+available for the whole movement. Proportional positioning and tilt are not yet
+supported.
 
 ### DALI groups
 
