@@ -25,8 +25,8 @@ Lunatone **DALI-2 USB (30 mA) hardware datasheet** — covers the USB adapter's
 electrical specs, the integrated bus-power supply, and the USB device descriptor
 (VID `17b5` / PID `0201`).
 
-**Source:** Lunatone (document code `D0114`, full number `24138215`). Available
-from [lunatone.com](https://www.lunatone.com) product page for the DALI-2 USB.
+**Source:** Lunatone —
+[24138215\_DALI-2\_USB30mA\_EN\_D0114.pdf](https://www.lunatone.com/wp-content/uploads/2023/01/24138215_DALI-2_USB30mA_EN_D0114.pdf)
 
 ---
 
