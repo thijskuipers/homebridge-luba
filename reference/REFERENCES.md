@@ -14,10 +14,8 @@ frame format, command set, and event-message layout implemented in
 `src/luba/{frame,transport,commands}.ts`. The `.txt` file is a `pdftotext -layout`
 extract used for text search during development.
 
-**Source:** Lunatone — the German edition is available directly at
-[LUBA\_Protocol\_GER.pdf](https://www.lunatone.com/wp-content/uploads/2021/04/LUBA_Protocol_GER.pdf);
-the local file is the English edition (`_EN.pdf`), which may be available at the
-same path with `GER` replaced by `EN`.
+**Source:** Lunatone —
+[LUBA\_Protocol\_EN.pdf](https://www.lunatone.com/wp-content/uploads/2021/04/LUBA_Protocol_EN.pdf)
 
 ---
 
