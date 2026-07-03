@@ -1,8 +1,8 @@
 {
   "displayName": "Homebridge Luba",
   "name": "homebridge-luba",
-  "version": "0.5.5",
-  "description": "Control DALI lights via a Lunatone DALI-2 USB device (LUBA protocol) from HomeKit.",
+  "version": "0.5.6",
+  "description": "Control DALI devices via Lunatone's LUBA protocol from HomeKit.",
   "license": "Apache-2.0",
   "type": "commonjs",
   "main": "dist/index.js",

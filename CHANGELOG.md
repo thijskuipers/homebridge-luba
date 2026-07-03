@@ -8,6 +8,12 @@ Nothing has been published to npm yet (the project is pre-release while hardware
 end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
 make each change traceable in the Homebridge logs.
 
+## [0.5.6] – 2026-07-03
+
+### Changed
+- **Package description** made more generic: "Control DALI devices via Lunatone's
+  LUBA protocol from HomeKit." (was specific to lights and the DALI-2 USB adapter).
+
 ## [0.5.5] – 2026-07-03
 
 ### Added
