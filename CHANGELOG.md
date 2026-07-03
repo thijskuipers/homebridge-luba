@@ -8,6 +8,15 @@ Nothing has been published to npm yet (the project is pre-release while hardware
 end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
 make each change traceable in the Homebridge logs.
 
+## [0.5.5] – 2026-07-03
+
+### Added
+- **GitHub issue and PR templates.** Bug reports prompt for plugin/Homebridge/Node
+  versions, hardware config (adapter, bus power, DALI device types), a config snippet,
+  and debug log output. Feature requests ask for the HomeKit goal, DALI device type,
+  and whether the reporter has hardware to test. The PR checklist covers lint/build/test,
+  version bump, CHANGELOG entry, layer boundaries, and hardware verification.
+
 ## [0.5.4] – 2026-07-03
 
 ### Changed
