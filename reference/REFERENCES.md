@@ -7,12 +7,11 @@ using the sources below.
 
 ## Local files
 
-### `LUBA_Protocol_EN.pdf` · `LUBA_Protocol_EN.txt`
+### `LUBA_Protocol_EN.pdf`
 
 Lunatone's **LUBA serial protocol specification** — the blueprint for the LUBA
 frame format, command set, and event-message layout implemented in
-`src/luba/{frame,transport,commands}.ts`. The `.txt` file is a `pdftotext -layout`
-extract used for text search during development.
+`src/luba/{frame,transport,commands}.ts`.
 
 **Source:** Lunatone —
 [LUBA\_Protocol\_EN.pdf](https://www.lunatone.com/wp-content/uploads/2021/04/LUBA_Protocol_EN.pdf)
@@ -30,7 +29,7 @@ electrical specs, the integrated bus-power supply, and the USB device descriptor
 
 ---
 
-### `Jalousie/DALI_Jalousie_EN_D0029.pdf` · `Jalousie/DALI_Jalousie_EN_D0029.txt`
+### `Jalousie/DALI_Jalousie_EN_D0029.pdf`
 
 Lunatone **DALI Jalousie module datasheet** — describes the relay interface that
 drives blinds and external solar screens, its DALI addressing as a DT0 device,
