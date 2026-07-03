@@ -48,8 +48,9 @@ Lunatone's **LUBADevKit v1.3.0** — a Python `SimpleCLIDemo` application and
 `luba_protocol` package; the reference implementation the LUBA framing was
 validated against.
 
-**Source:** Lunatone (shipped with the DALI-2 USB hardware or available from their
-developer resources). Version `1.3.0` was used during development.
+**Source:** Lunatone —
+[lubadevkit.zip](http://www.lunatone.at/projects/LUBA/lubadevkit.zip)
+(linked from the LUBA Protocol PDF). Version `1.3.0` was used during development.
 
 ---
 
