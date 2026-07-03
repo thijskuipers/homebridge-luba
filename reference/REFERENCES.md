@@ -37,8 +37,8 @@ drives blinds and external solar screens, its DALI addressing as a DT0 device,
 and the `RECALL MAX` / `RECALL MIN` / `OFF` drive semantics implemented in
 `src/accessories/lubaWindowCovering.ts`.
 
-**Source:** Lunatone (document code `D0029`). Available from
-[lunatone.com](https://www.lunatone.com).
+**Source:** Lunatone —
+[DALI\_Jalousie\_EN\_D0029.pdf](https://www.lunatone.com/wp-content/uploads/2018/03/DALI_Jalousie_EN_D0029.pdf)
 
 ---
 
