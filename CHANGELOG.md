@@ -8,6 +8,18 @@ Nothing has been published to npm yet (the project is pre-release while hardware
 end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
 make each change traceable in the Homebridge logs.
 
+## [0.5.4] – 2026-07-03
+
+### Changed
+- **Repository cleaned up for public GitHub publication.** Personal developer
+  tooling (IDE settings, static-analysis config, Claude Code hooks and skills) is
+  no longer tracked; the `.gitignore` now covers these wholesale so they can't be
+  re-added. `package.json` gains `author` and `homepage` fields and includes
+  `CHANGELOG.md` in the published `files` list. A GitHub Actions CI workflow runs
+  lint + build + test against Node 22 and 24 on every push and pull request.
+- **`reference/REFERENCES.md` added** — a tracked contributor index of the
+  local-only Lunatone PDFs and LUBADevKit with sources and external references.
+
 ## [0.5.3] – 2026-06-30
 
 ### Fixed
@@ -150,17 +162,8 @@ make each change traceable in the Homebridge logs.
 ## [0.3.6] – 2026-06-17
 
 ### Added
-- `wrapup` skill (`.claude/skills/wrapup/`) — an end-of-session routine that checks
-  `CLAUDE.md`, `README.md`, and this changelog still reflect the work done, confirms
-  the `package.json` version was bumped, and offers to commit.
 - This `CHANGELOG.md`, reconstructed from git history, plus a Changelog link in the
   README.
-
-## [0.3.5] – 2026-06-17
-
-### Changed
-- Refactored the (local-only) `deploy-to-vm` skill into three sibling bash scripts
-  (`config.sh`, `deploy.sh`, `restart-and-log.sh`).
 
 ## [0.3.0]–[0.3.4] – 2026-06-15 … 2026-06-16
 

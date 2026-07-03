@@ -1,7 +1,7 @@
 {
   "displayName": "Homebridge Luba",
   "name": "homebridge-luba",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Control DALI lights via a Lunatone DALI-2 USB device (LUBA protocol) from HomeKit.",
   "license": "Apache-2.0",
   "type": "commonjs",
@@ -14,6 +14,8 @@
     "type": "git",
     "url": "git+https://github.com/thijskuipers/homebridge-luba.git"
   },
+  "author": "Thijs Kuipers <thijs.kuipers@gmail.com>",
+  "homepage": "https://github.com/thijskuipers/homebridge-luba#readme",
   "bugs": {
     "url": "https://github.com/thijskuipers/homebridge-luba/issues"
   },
@@ -50,6 +52,7 @@
     "dist",
     "config.schema.json",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ]
 }

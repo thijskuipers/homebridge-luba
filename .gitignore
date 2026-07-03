@@ -5,16 +5,18 @@ dist/
 
 # Local-only reference material (Lunatone PDFs + Python LUBADevKit).
 # Kept on disk for development, never published to the public repo.
-reference/
+# REFERENCES.md is the exception — it is tracked as a contributor index.
+reference/*
+!reference/REFERENCES.md
 
 # npm pack / bundle build artifacts
 *.tgz
 
-# Local-only deploy/debug skills (contain Pi/VM infra details — keep out of public repo).
-.claude/skills/deploy-to-pi/
-.claude/skills/toggle-pi-debug/
-.claude/skills/deploy-to-vm/
-.claude/skills/toggle-vm-debug/
+# Developer tooling — local to each contributor's machine, not part of the plugin.
+.claude/
+.vscode/
+.mcp.json
+sonar-project.properties
 
-# Transient Claude Code state (locks, etc.) — not part of the project.
-.claude/scheduled_tasks.lock
+# Claude Code memory-hook logs (can appear in any subdirectory).
+**/.remember/
