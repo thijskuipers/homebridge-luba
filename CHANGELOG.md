@@ -4,9 +4,20 @@ All notable changes to **homebridge-luba** are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-Nothing has been published to npm yet (the project is pre-release while hardware and
-end-to-end testing gate it); versions below are the in-repo `package.json` bumps that
-make each change traceable in the Homebridge logs.
+Versions below are the in-repo `package.json` bumps that make each change traceable
+in the Homebridge logs; see [RELEASING.md](RELEASING.md) for which of them were
+actually published to npm.
+
+## [0.5.7] – 2026-07-06
+
+### Added
+- **npm publish pipeline.** A GitHub Release now triggers
+  `.github/workflows/publish.yml`, which re-runs lint/build/test and publishes to npm
+  using **Trusted Publishing (OIDC)** — no stored npm token. Every release published
+  this way carries an npm **provenance attestation**, letting users verify the
+  package was built from this exact public source commit. See `RELEASING.md` for the
+  release runbook and the one-time bootstrap needed to claim the package name.
+- **`SECURITY.md`** added with a private vulnerability-reporting channel.
 
 ## [0.5.6] – 2026-07-03
 

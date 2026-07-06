@@ -72,6 +72,9 @@ built against.
 5. **Pass CI** — `npm run lint && npm run build && npm test` must all be green.
 6. Open a pull request against `main` with a clear description of what changed and why.
 
+Publishing a new npm release from an approved change is a separate, maintainer-only
+step — see [RELEASING.md](RELEASING.md).
+
 ## Homebridge Verified
 
 This plugin aims to meet the

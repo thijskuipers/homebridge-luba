@@ -34,6 +34,11 @@ Install through the Homebridge UI (search for "Luba"), or:
 npm install -g homebridge-luba
 ```
 
+Releases are published from GitHub Actions with npm **provenance** — look for the
+"Provenance" badge on the [npm package page](https://www.npmjs.com/package/homebridge-luba)
+to verify a given version was built from this repository's public source, or run
+`npm audit signatures` after installing. See [RELEASING.md](RELEASING.md) for details.
+
 ### Serial port access (Linux)
 
 On Linux the DALI-2 USB appears as `/dev/ttyACM0`, owned by `root:dialout`
