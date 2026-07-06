@@ -1,5 +1,10 @@
 # homebridge-luba
 
+[![npm version](https://img.shields.io/npm/v/homebridge-luba.svg)](https://www.npmjs.com/package/homebridge-luba)
+[![CI](https://github.com/thijskuipers/homebridge-luba/actions/workflows/ci.yml/badge.svg)](https://github.com/thijskuipers/homebridge-luba/actions/workflows/ci.yml)
+[![node](https://img.shields.io/node/v/homebridge-luba.svg)](https://www.npmjs.com/package/homebridge-luba)
+[![license](https://img.shields.io/npm/l/homebridge-luba.svg)](LICENSE)
+
 A [Homebridge](https://homebridge.io) plugin that controls DALI lights through a
 **Lunatone DALI-2 USB** device using Lunatone's **LUBA** serial protocol, exposing
 each light to Apple HomeKit.

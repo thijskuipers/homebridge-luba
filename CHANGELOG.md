@@ -8,6 +8,12 @@ Versions below are the in-repo `package.json` bumps that make each change tracea
 in the Homebridge logs; see [RELEASING.md](RELEASING.md) for which of them were
 actually published to npm.
 
+## [0.5.8] – 2026-07-06
+
+### Added
+- **npm/CI badges in README.md** — npm version, CI status, supported Node version,
+  and license, linking to the published package and workflow.
+
 ## [0.5.7] – 2026-07-06
 
 ### Added
